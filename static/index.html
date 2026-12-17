@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHEPHERD CAPITAL MARKETS — MARKET DASHBOARD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- STICKY BLOOMBERG-STYLE TOP NAVBAR -->
+  <header class="topbar">
+    <div class="topbar-left" id="brandHome" title="Return to Technicals / Markets">
+      <div class="brand-title">SHEPHERD CAPITAL MARKETS</div>
+      <div class="brand-sub">MARKET DASHBOARD</div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="route-dropdown-wrap">
+        <button class="route-selector-btn" id="routeDropdownBtn" type="button">
+          <span id="activeRouteLabel">TECHNICALS</span>
+          <span class="caret">&rsaquo;</span>
+        </button>
+        <div class="route-menu hidden" id="routeMenu">
+          <button type="button" data-route="markets">MARKETS</button>
+          <button type="button" data-route="heatmaps">HEAT MAPS</button>
+          <button type="button" data-route="rotation">SECTOR ROTATION</button>
+          <button type="button" data-route="technicals" class="active">TECHNICALS</button>
+          <button type="button" data-route="fixed-income">FIXED INCOME</button>
+          <button type="button" data-route="macro">MACRO</button>
+          <div class="menu-divider"></div>
+          <button type="button" data-route="valuation">VALUATION &amp; QUALITY &middot; <span class="dyn-ticker">NVDA</span></button>
+          <button type="button" data-route="financials">FINANCIALS &middot; <span class="dyn-ticker">NVDA</span></button>
+          <button type="button" data-route="rel-value">REL VALUE &middot; <span class="dyn-ticker">NVDA</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="ext-tools-wrap">
+        <button class="ghost-pill" id="extToolsBtn" type="button" title="External research tools seen in Shepherd Capital videos">
+          EXT TOOLS &#9662;
+        </button>
+        <div class="ext-tools-menu hidden" id="extToolsMenu">
+          <div class="ext-menu-header">VIDEO RESEARCH TOOLKIT</div>
+          <a id="linkTradingView" href="https://www.tradingview.com/chart/?symbol=NVDA" target="_blank" rel="noopener">TradingView Chart (<span class="dyn-ticker">NVDA</span>) &nearr;</a>
+          <a id="linkSecEdgar" href="https://www.sec.gov/edgar/searchedgar/companysearch" target="_blank" rel="noopener">SEC EDGAR Filings (<span class="dyn-ticker">NVDA</span>) &nearr;</a>
+          <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener">CME FedWatch Tool &nearr;</a>
+          <a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve" target="_blank" rel="noopener">U.S. Treasury Yield Curve &nearr;</a>
+          <a href="https://www.financialresearch.gov/financial-stress-index/" target="_blank" rel="noopener">OFR Financial Stress Index &nearr;</a>
+        </div>
+      </div>
+
+      <button class="info-circle-btn" id="openInfoModal" type="button" title="Data Providers & Methodology">i</button>
+      <div class="market-status" id="marketStatusBadge">
+        <span class="status-dot" id="marketStatusDot"></span>
+        <span id="marketStatusText">MARKET CLOSED</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- QUICK 9-PAGE TERMINAL NAV STRIP -->
+  <nav class="quick-nav" id="quickNav">
+    <button type="button" data-route="markets">MARKETS</button>
+    <button type="button" data-route="heatmaps">HEAT MAPS</button>
+    <button type="button" data-route="rotation">SECTOR ROTATION</button>
+    <button type="button" data-route="technicals" class="active">TECHNICALS</button>
+    <button type="button" data-route="fixed-income">FIXED INCOME</button>
+    <button type="button" data-route="macro">MACRO</button>
+    <button type="button" data-route="valuation">VALUATION &middot; <span class="dyn-ticker">NVDA</span></button>
+    <button type="button" data-route="financials">FINANCIALS &middot; <span class="dyn-ticker">NVDA</span></button>
+    <button type="button" data-route="rel-value">REL VALUE &middot; <span class="dyn-ticker">NVDA</span></button>
+  </nav>
+
+  <main class="terminal-container">
+    <!-- ================================================================
+         PAGE 1: MARKETS
+         ================================================================ -->
+    <section class="page-view hidden" id="page-markets">
+      <div class="page-header-bar">
+        <h1>MARKETS</h1>
+        <span class="page-meta" id="marketsMeta">Loading market breadth &amp; index benchmarks...</span>
+      </div>
+
+      <div class="kpi-strip-7" id="marketsKpiStrip"></div>
+
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">S&amp;P 500 (SPX)</span>
+          <div class="btn-group" id="spxPeriodGroup">
+            <button type="button" data-p="3M">3M</button>
+            <button type="button" data-p="6M">6M</button>
+            <button type="button" data-p="YTD">YTD</button>
+            <button type="button" data-p="1Y" class="active">1Y</button>
+            <button type="button" data-p="3Y">3Y</button>
+            <button type="button" data-p="5Y">5Y</button>
+            <button type="button" id="spxLogBtn">LOG</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="sub-chart-title">SPY - PRICE</div>
+            <div class="chart-box h-280" id="chartSpyPrice"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">% OF S&amp;P 500 ABOVE 200-DAY MA</div>
+            <div class="chart-box h-280" id="chartSpxBreadth200"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">NASDAQ 100 (NDX)</span>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="sub-chart-title">QQQ - PRICE</div>
+            <div class="chart-box h-260" id="chartQqqPrice"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">% OF NASDAQ 100 ABOVE 200-DAY MA</div>
+            <div class="chart-box h-260" id="chartNdxBreadth200"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">TOP 10 GAINERS - SPX</div>
+          <div class="table-wrap" id="tableGainers"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">TOP 10 LOSERS - SPX</div>
+          <div class="table-wrap" id="tableLosers"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">SECTOR PERFORMANCE / WEIGHT / CONTRIBUTION (1D)</div>
+          <div class="table-wrap" id="tableSectorPerf"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">SECTORS - 5Y PRICE RETURN (%)</div>
+          <div class="chart-box h-340" id="chartSectors5y"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">MARKET BREADTH BY SECTOR (% ABOVE MOVING AVERAGE)</div>
+          <div class="table-wrap" id="tableSectorBreadth"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">MOVING AVERAGE SLOPES (% / DAY)</div>
+          <div class="table-wrap" id="tableSectorSlopes"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 2: HEAT MAPS
+         ================================================================ -->
+    <section class="page-view hidden" id="page-heatmaps">
+      <div class="page-header-bar">
+        <h1>HEAT MAPS</h1>
+        <span class="page-meta">Click any constituent block to inspect single-ticker technicals &amp; fundamentals</span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">S&amp;P 500 CONSTITUENTS &middot; WEIGHTED TREEMAP</span>
+          <div class="btn-group" id="heatmapHorizonGroup">
+            <button type="button" data-h="d1" class="active">1D</button>
+            <button type="button" data-h="w1">1W</button>
+            <button type="button" data-h="m1">1M</button>
+            <button type="button" data-h="m3">3M</button>
+            <button type="button" data-h="ytd">YTD</button>
+            <button type="button" data-h="y1">1Y</button>
+          </div>
+        </div>
+        <div class="chart-box h-620" id="chartHeatmap"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 3: SECTOR ROTATION
+         ================================================================ -->
+    <section class="page-view hidden" id="page-rotation">
+      <div class="page-header-bar">
+        <h1>SECTOR ROTATION</h1>
+        <span class="page-meta" id="rotationMeta">Relative strength of each GICS group vs the S&amp;P 500</span>
+      </div>
+
+      <div class="note-banner">
+        Relative strength of each GICS group vs the S&amp;P 500, normalized around 100 on RS-Ratio (level) and RS-Momentum. Click any row in the ranking table below to spotlight its week-by-week trajectory.
+      </div>
+
+      <div class="panel">
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label>LEVEL</label>
+            <select id="rotLevel">
+              <option value="L1" selected>L1 (11 Sectors)</option>
+              <option value="L2">L2 (Industry Groups)</option>
+            </select>
+          </div>
+          <div class="ctrl-field">
+            <label>WEIGHTING</label>
+            <select id="rotWeighting">
+              <option value="Cap-wtd" selected>Cap-wtd</option>
+              <option value="Equal-wtd">Equal-wtd</option>
+            </select>
+          </div>
+          <div class="ctrl-field">
+            <label>LOOKBACK</label>
+            <select id="rotLookback">
+              <option value="1M">1M</option>
+              <option value="3M" selected>3M</option>
+              <option value="6M">6M</option>
+              <option value="12M">12M</option>
+            </select>
+          </div>
+          <div class="ctrl-field">
+            <label>PATH</label>
+            <select id="rotPathMode">
+              <option value="Tails" selected>Arrows + Tails</option>
+              <option value="Dots">Current Heads Only</option>
+            </select>
+          </div>
+          <button class="btn-load" id="btnLoadRotation" type="button">LOAD</button>
+          <button class="ghost-pill" id="btnClearRotHighlight" type="button">SHOW ALL</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="sub-chart-title" id="rrgSubtitle">RELATIVE ROTATION GRAPH</div>
+            <div class="chart-box h-440" id="chartRRG"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">RELATIVE STRENGTH vs SPX (TOP 3 / BOTTOM 3 &middot; REBASED = 100)</div>
+            <div class="chart-box h-440" id="chartRsVsSpx"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" id="rotSummaryCards"></div>
+
+      <div class="panel">
+        <div class="panel-title">GICS GROUP RELATIVE ROTATION RANKING (CLICK ROW TO TRACE PATH)</div>
+        <div class="table-wrap" id="tableRotationRank"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 4: TECHNICALS (DEFAULT VIEW — MATCHES SCREENSHOT 1)
+         ================================================================ -->
+    <section class="page-view" id="page-technicals">
+      <div class="page-header-bar">
+        <h1>TECHNICALS</h1>
+      </div>
+
+      <!-- MODULE A: RELATIVE STRENGTH RATIO -->
+      <div class="panel">
+        <div class="panel-title">
+          RELATIVE STRENGTH RATIO
+          <span class="inline-info" title="Ratio of Numerator / Denominator daily closes with 60-day & 200-day simple moving averages and MACD (8/17/9).">i</span>
+        </div>
+
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label for="rsPreset">PRESET</label>
+            <select id="rsPreset">
+              <option value="custom" selected>Custom..</option>
+              <option value="XSD/SMH">XSD / SMH (Equal vs Cap Semi)</option>
+              <option value="SMH/QQQ">SMH / QQQ (Semi vs Nasdaq 100)</option>
+              <option value="IGV/SMH">IGV / SMH (Software vs Semi)</option>
+              <option value="RSP/SPY">RSP / SPY (Equal vs Cap S&amp;P 500)</option>
+              <option value="IWM/SPY">IWM / SPY (Small Cap vs Large Cap)</option>
+              <option value="XLY/XLP">XLY / XLP (Cyclical vs Defensive)</option>
+              <option value="GDX/GLD">GDX / GLD (Gold Miners vs Gold)</option>
+              <option value="HYG/IEF">HYG / IEF (High Yield vs 7-10Y Tsy)</option>
+            </select>
+          </div>
+
+          <div class="ctrl-field">
+            <label for="rsNum">NUMERATOR</label>
+            <input id="rsNum" type="text" value="XSD" spellcheck="false" />
+          </div>
+
+          <span class="slash-sep">/</span>
+
+          <div class="ctrl-field">
+            <label for="rsDen">DENOMINATOR</label>
+            <input id="rsDen" type="text" value="SMH" spellcheck="false" />
+          </div>
+
+          <div class="ctrl-field">
+            <label for="rsPeriod">PERIOD</label>
+            <select id="rsPeriod">
+              <option value="6M">6M</option>
+              <option value="1Y" selected>1Y</option>
+              <option value="2Y">2Y</option>
+              <option value="3Y">3Y</option>
+              <option value="5Y">5Y</option>
+            </select>
+          </div>
+
+          <button class="btn-load" id="btnLoadRatio" type="button">LOAD</button>
+          <span class="status-note" id="rsStatusText">Loading XSD/SMH...</span>
+        </div>
+
+        <div class="sub-chart-title" id="rsChartTitle">XSD/SMH RATIO + 60/200-DAY MOVING AVERAGE</div>
+        <div class="chart-box h-320" id="chartRsRatio"></div>
+
+        <div class="sub-chart-title mt-18">MACD (8/17/9)</div>
+        <div class="chart-box h-210" id="chartRsMacd"></div>
+      </div>
+
+      <!-- MODULE B: SINGLE-TICKER TECHNICALS -->
+      <div class="panel">
+        <div class="panel-title-row">
+          <div class="panel-title">
+            SINGLE-TICKER TECHNICALS
+            <span class="inline-info" title="Price & moving averages, SMA slopes (% per day), Z-score vs 200 DMA, and historical 40-day forward return distribution.">i</span>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="stModeLine" class="active">LINE</button>
+            <button type="button" id="stModeCandles">CANDLES</button>
+            <button type="button" id="stLogBtn">LOG</button>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label for="stTicker">TICKER</label>
+            <input id="stTicker" type="text" value="NVDA" spellcheck="false" />
+          </div>
+          <div class="ctrl-field">
+            <label for="stMas">MA PERIODS</label>
+            <input id="stMas" type="text" value="20,50,200" spellcheck="false" />
+          </div>
+          <div class="ctrl-field">
+            <label for="stSlopeWin">SLOPE WINDOW (D)</label>
+            <input id="stSlopeWin" type="number" value="5" min="1" max="60" />
+          </div>
+          <div class="ctrl-field">
+            <label for="stPeriod">PERIOD</label>
+            <select id="stPeriod">
+              <option value="6M">6M</option>
+              <option value="1Y">1Y</option>
+              <option value="3Y">3Y</option>
+              <option value="5Y" selected>5Y</option>
+            </select>
+          </div>
+          <button class="btn-load" id="btnLoadSingle" type="button">LOAD</button>
+          <span class="status-note" id="stStatusText">Loading NVDA...</span>
+        </div>
+
+        <div class="kpi-strip-11" id="singleKpiStrip"></div>
+
+        <div class="sub-chart-title" id="stPriceTitle">NVDA — PRICE &amp; MOVING AVERAGES</div>
+        <div class="chart-box h-340" id="chartSinglePrice"></div>
+
+        <div class="grid-2 mt-18">
+          <div>
+            <div class="sub-chart-title">SMA SLOPE (% PER DAY)</div>
+            <div class="chart-box h-240" id="chartSingleSlopes"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">Z-SCORE VS 200 DMA (&plusmn;2&sigma; BANDS)</div>
+            <div class="chart-box h-240" id="chartSingleZscore"></div>
+          </div>
+        </div>
+
+        <div class="mt-18">
+          <div class="panel-title-row">
+            <span class="sub-chart-title">40-DAY FORWARD RETURN BY Z-SCORE BAND</span>
+            <span class="status-note" id="zBacktestSample"></span>
+          </div>
+          <div class="table-wrap" id="tableZscoreForward"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 5: FIXED INCOME
+         ================================================================ -->
+    <section class="page-view hidden" id="page-fixed-income">
+      <div class="page-header-bar">
+        <h1>FIXED INCOME &middot; U.S. TREASURIES &amp; CREDIT</h1>
+        <span class="page-meta" id="fiMeta">U.S. Treasury Constant Maturity Par Yields &amp; ICE BofA OAS Credit Spreads</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">U.S. TREASURY YIELD CURVE (1M &ndash; 30Y)</div>
+          <div class="chart-box h-340" id="chartYieldCurve"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">TREASURY YIELDS - LEVEL &amp; CHANGE (BPS)</div>
+          <div class="table-wrap" id="tableTreasuryYields"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">CURVE SLOPES OVER TIME — 2s10s &amp; 3m10s (%)</div>
+          <div class="chart-box h-280" id="chartCurveSlopes"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">CREDIT SPREADS BY RATING (OAS %)</div>
+          <div class="chart-box h-280" id="chartCreditSpreads"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">HIGH-YIELD &amp; INVESTMENT-GRADE EFFECTIVE YIELDS (%)</div>
+          <div class="chart-box h-260" id="chartCorpYields"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">10Y TIPS REAL YIELD &amp; INFLATION BREAKEVEN (%)</div>
+          <div class="chart-box h-260" id="chartRealYields"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 6: MACRO
+         ================================================================ -->
+    <section class="page-view hidden" id="page-macro">
+      <div class="page-header-bar">
+        <h1>MACRO</h1>
+        <span class="page-meta">Trailing 12-Month Economic Heatmaps, Market-Implied Fed Path &amp; Financial Stress</span>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">GROWTH &amp; ACTIVITY (LAST 12 MONTHS)</div>
+        <div class="table-wrap" id="tableMacroGrowth"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">LABOR MARKET (LAST 12 MONTHS)</div>
+        <div class="table-wrap" id="tableMacroLabor"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">INFLATION - PCE &amp; CPI (LAST 12 MONTHS)</div>
+        <div class="table-wrap" id="tableMacroInflation"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">FED - MARKET-IMPLIED PATH &amp; PROBABILITIES</span>
+          <div class="fed-kpi-inline" id="fedKpiInline"></div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="sub-chart-title">IMPLIED FED FUNDS PATH (MEAN + 25TH&ndash;75TH PERCENTILE BAND)</div>
+            <div class="chart-box h-300" id="chartFedPath"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">BY HORIZON (ATLANTA FED / SOFR OPTIONS IMPLIED)</div>
+            <div class="table-wrap" id="tableFedHorizons"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">CHICAGO FED NATIONAL FINANCIAL CONDITIONS INDEX (NFCI)</div>
+          <div class="chart-box h-250" id="chartNfci"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">OFR FINANCIAL STRESS INDEX</div>
+          <div class="chart-box h-250" id="chartOfr"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 7: VALUATION & QUALITY
+         ================================================================ -->
+    <section class="page-view hidden" id="page-valuation">
+      <div class="page-header-bar">
+        <h1>VALUATION &amp; QUALITY</h1>
+        <span class="page-meta">TRAILING MULTIPLES &middot; PROFITABILITY &middot; TRENDS &middot; SEC/YAHOO-SOURCED</span>
+      </div>
+
+      <div class="panel">
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label for="vqTicker">TICKER</label>
+            <input id="vqTicker" type="text" value="NVDA" spellcheck="false" />
+          </div>
+          <button class="btn-load" id="btnLoadValuation" type="button">LOAD</button>
+          <span class="ticker-headline" id="vqHeadline">NVDA &middot; $150.62</span>
+          <span class="status-note" id="vqMeta"></span>
+        </div>
+
+        <div class="grid-2">
+          <div class="inner-box">
+            <div class="sub-chart-title">VALUATION MULTIPLES (TRAILING)</div>
+            <div class="tile-grid-4" id="vqValuationTiles"></div>
+          </div>
+          <div class="inner-box">
+            <div class="sub-chart-title">PROFITABILITY &amp; QUALITY (TTM &middot; &blacktriangle;&blacktriangledown; VS. 1YR AGO)</div>
+            <div class="tile-grid-5" id="vqQualityTiles"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title-row">
+          <span class="panel-title">FUNDAMENTAL TRENDS</span>
+          <div class="btn-group" id="vqFreqGroup">
+            <button type="button" data-freq="annual" class="active">Annual</button>
+            <button type="button" data-freq="quarterly">Quarterly</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="sub-chart-title">REVENUE ($B) &amp; YOY GROWTH (%)</div>
+            <div class="chart-box h-260" id="chartVqRev"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">MARGINS (GROSS / OPERATING / NET %)</div>
+            <div class="chart-box h-260" id="chartVqMargins"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">NET INCOME ($B) &amp; DILUTED EPS ($)</div>
+            <div class="chart-box h-260" id="chartVqNi"></div>
+          </div>
+          <div>
+            <div class="sub-chart-title">FREE CASH FLOW ($B) &amp; FCF MARGIN (%)</div>
+            <div class="chart-box h-260" id="chartVqFcf"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 8: FINANCIALS
+         ================================================================ -->
+    <section class="page-view hidden" id="page-financials">
+      <div class="page-header-bar">
+        <h1>FINANCIALS &middot; <span class="dyn-ticker">NVDA</span></h1>
+        <span class="page-meta">$ IN MILLIONS EXCEPT PER-SHARE DATA</span>
+      </div>
+
+      <div class="panel">
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label for="finTicker">TICKER</label>
+            <input id="finTicker" type="text" value="NVDA" spellcheck="false" />
+          </div>
+          <button class="btn-load" id="btnLoadFinancials" type="button">LOAD</button>
+          <span class="ticker-headline" id="finHeadline">NVDA</span>
+        </div>
+
+        <div class="sub-chart-title">INCOME STATEMENT ($ IN MILLIONS, WITH YOY % DELTAS)</div>
+        <div class="table-wrap" id="tableIncomeStmt"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">MARGINS &amp; GROWTH (%)</div>
+        <div class="table-wrap" id="tableMarginsGrowth"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-title">BALANCE SHEET ($ IN MILLIONS)</div>
+          <div class="table-wrap" id="tableBalanceSheet"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">CASH FLOW ($ IN MILLIONS)</div>
+          <div class="table-wrap" id="tableCashFlow"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         PAGE 9: REL VALUE (MATCHES SCREENSHOT 2 PIXEL-FOR-PIXEL)
+         ================================================================ -->
+    <section class="page-view hidden" id="page-rel-value">
+      <div class="panel">
+        <div class="controls-bar">
+          <div class="ctrl-field">
+            <label for="rvTicker">TICKER</label>
+            <input id="rvTicker" type="text" value="NVDA" spellcheck="false" />
+          </div>
+          <div class="ctrl-field">
+            <label for="rvGroup">PEER GROUP</label>
+            <select id="rvGroup">
+              <option value="GICS ind" selected>GICS ind</option>
+              <option value="Software & Cloud">Software &amp; Cloud</option>
+              <option value="Mega-Cap Tech">Mega-Cap Tech</option>
+            </select>
+          </div>
+          <button class="btn-load" id="btnLoadRelValue" type="button">LOAD</button>
+          <span class="status-note" id="rvCountNote">NVDA &middot; 15 peers</span>
+        </div>
+      </div>
+
+      <div class="rv-summary-line" id="rvSummaryLine">
+        <strong>NVDA &mdash; Nvidia</strong> &middot; <span class="amber-text">Semiconductors</span> (15 peers &middot; GICS industry)
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          PEER COMPARABLES
+          <span class="inline-info" title="Click any column header to sort peers. Target company row is highlighted in amber; bottom row shows peer group median.">i</span>
+        </div>
+        <div class="table-wrap" id="tablePeerComparables"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- GLOBAL FOOTER -->
+  <footer class="terminal-footer">
+    <div>
+      Shepherd Capital Markets Replica &mdash; Quantitative market data and research terminal for informational &amp; educational purposes only (not investment advice).
+    </div>
+    <div class="footer-sub">
+      Data feeds: Yahoo Finance live prices &amp; fundamentals &middot; U.S. Treasury &amp; FRED macro baselines &middot; GICS 11-Sector classification &middot; SPX constituents: 503 &middot; NDX constituents: 101.
+    </div>
+  </footer>
+
+  <!-- METHODOLOGY & DATA SOURCES MODAL -->
+  <div class="modal-backdrop hidden" id="infoModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <span>SHEPHERD CAPITAL MARKETS &mdash; METHODOLOGY &amp; TOOLKIT</span>
+        <button type="button" id="closeInfoModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>1. Technicals &amp; Relative Strength:</strong> Computes daily closing price ratios (<span class="amber-text">Numerator / Denominator</span>) overlaid with 60-day &amp; 200-day simple moving averages and Shepherd Capital's custom <strong>MACD (8 / 17 / 9)</strong> momentum oscillator. Single-ticker technicals evaluate rolling 252-day Z-score of distance vs 200 DMA and backtest 40-trading-day forward returns across 9 Z-score buckets.</p>
+        <p><strong>2. Sector Rotation (RRG):</strong> Maps weekly JdK-inspired RS-Ratio (trend vs SPX, centered at 100) against RS-Momentum (rate of change, centered at 100) across Leading, Weakening, Lagging, and Improving quadrants.</p>
+        <p><strong>3. Valuation, Financials &amp; Rel Value:</strong> Pulls trailing multiples, ROIC, Rule of 40, multi-year financial statements, and 13-column GICS peer comparables with group median benchmarking.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="./standalone_engine.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

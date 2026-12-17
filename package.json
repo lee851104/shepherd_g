@@ -1,0 +1,10 @@
+{
+  "name": "shepherd-capital-dashboard",
+  "version": "1.0.0",
+  "description": "Shepherd Capital Markets — Bloomberg-style Quantitative Market Dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:pages": "node scripts/build_pages.js"
+  }
+}
