@@ -1235,6 +1235,10 @@ const server = http.createServer(async (req, res) => {
     if (p === '/styles.css' || p === '/app.js' || p === '/standalone_engine.js') {
       return sendFile(res, path.join(STATIC_DIR, p.slice(1)));
     }
+    if (p.startsWith('/data/')) {
+      const rel = path.normalize(p.replace(/^\/data\//, '')).replace(/^(\.\.(\/|\\|$))+/, '');
+      return sendFile(res, path.join(STATIC_DIR, 'data', rel));
+    }
     if (p.startsWith('/static/')) {
       const rel = path.normalize(p.replace(/^\/static\//, '')).replace(/^(\.\.(\/|\\|$))+/, '');
       return sendFile(res, path.join(STATIC_DIR, rel));

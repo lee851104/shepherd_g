@@ -3,14 +3,25 @@ name: Sync & Deploy to Hugging Face Spaces
 on:
   push:
     branches: ["main", "master"]
+  schedule:
+    # Auto-refresh data on weekdays after US market close (keeps Static Fallback mode always up to date)
+    - cron: "35 21 * * 1-5"
   workflow_dispatch:
     inputs:
+      deploy_mode:
+        description: "部署模式：docker (動態即時伺服器) / static (會員到期退回：純靜態網頁)"
+        required: true
+        type: choice
+        options:
+          - docker
+          - static
+        default: "docker"
       space_name:
         description: "Hugging Face Space 名稱"
         required: false
         default: "shepherd-capital-dashboard"
       private_space:
-        description: "是否建立為私人 Space (HF Pro 可用)"
+        description: "是否設為私人 Space (HF Pro 到期後建議維持 false 公開免費)"
         required: false
         type: boolean
         default: false
@@ -20,18 +31,23 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      SPACE_NAME: ${{ inputs.space_name || 'shepherd-capital-dashboard' }}
+      # Priority: manual dropdown -> repository variable HF_DEPLOY_MODE -> default 'docker'
+      DEPLOY_MODE: ${{ inputs.deploy_mode || vars.HF_DEPLOY_MODE || 'docker' }}
+      SPACE_NAME: ${{ inputs.space_name || vars.HF_SPACE_NAME || 'shepherd-capital-dashboard' }}
       PRIVATE_SPACE: ${{ inputs.private_space || false }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Auto-create & push Docker Space to Hugging Face
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Deploy Docker or Static Fallback Space to Hugging Face
         run: |
           if [ -z "$HF_TOKEN" ]; then
-            echo "::notice::尚未設定 HF_TOKEN Secret。設定完成後重跑此 Action 即可自動建立並部署 Hugging Face Space！"
-            echo "### 尚未綁定 \`HF_TOKEN\`" >> "$GITHUB_STEP_SUMMARY"
-            echo "請至 GitHub Repo **Settings → Secrets and variables → Actions** 新增名為 \`HF_TOKEN\` 的 Write Token，或在本機執行 \`gh secret set HF_TOKEN\` 後點擊 **Re-run jobs**。" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::尚未設定 HF_TOKEN Secret。設定完成後執行此 Action 即可自動建立並部署 Hugging Face Space！"
             exit 0
           fi
 
@@ -40,40 +56,69 @@ jobs:
           # 1. Detect Hugging Face username automatically from HF_TOKEN
           WHOAMI=$(curl -sS -f -H "Authorization: Bearer ${HF_TOKEN}" https://huggingface.co/api/whoami-v2)
           HF_USER=$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.name);" "$WHOAMI")
-          echo "Detected Hugging Face account: ${HF_USER}"
+          echo "Detected Hugging Face account: ${HF_USER} | Mode: ${DEPLOY_MODE}"
 
-          # 2. Ensure Docker Space exists (auto-creates if not yet created; 409 means already exists)
+          # 2. Ensure Space exists on Hugging Face (409 = already exists)
+          SDK_TYPE="docker"
+          if [ "$DEPLOY_MODE" = "static" ]; then
+            SDK_TYPE="static"
+          fi
+
           HTTP_CODE=$(curl -sS -o /tmp/hf_create.json -w "%{http_code}" \
             -X POST https://huggingface.co/api/repos/create \
             -H "Authorization: Bearer ${HF_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d "{\"type\":\"space\",\"name\":\"${SPACE_NAME}\",\"sdk\":\"docker\",\"private\":${PRIVATE_SPACE}}")
+            -d "{\"type\":\"space\",\"name\":\"${SPACE_NAME}\",\"sdk\":\"${SDK_TYPE}\",\"private\":${PRIVATE_SPACE}}")
 
           if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "409" ]; then
             echo "Failed to create/verify Space (HTTP ${HTTP_CODE}):"
             cat /tmp/hf_create.json
             exit 1
           fi
-          echo "Hugging Face Space ${HF_USER}/${SPACE_NAME} verified (HTTP ${HTTP_CODE})."
 
-          # 3. Stage clean Docker Space bundle & push to Hugging Face
+          # 3. Prepare deployment bundle based on DEPLOY_MODE (docker vs static fallback)
           rm -rf /tmp/hf_bundle
           mkdir -p /tmp/hf_bundle
-          cp Dockerfile .dockerignore README.md package.json server.js /tmp/hf_bundle/
-          cp -r static /tmp/hf_bundle/static
+
+          if [ "$DEPLOY_MODE" = "static" ]; then
+            echo "Building pure static fallback site (sdk: static)..."
+            node scripts/build_pages.js
+            cp -r dist/* /tmp/hf_bundle/
+
+            cat << 'EOF' > /tmp/hf_bundle/README.md
+          ---
+          title: Shepherd Capital Markets Dashboard
+          emoji: 📈
+          colorFrom: yellow
+          colorTo: gray
+          sdk: static
+          app_file: index.html
+          pinned: false
+          ---
+
+          # SHEPHERD CAPITAL MARKETS — STATIC FALLBACK EDITION
+          Pure static Bloomberg-style market dashboard automatically updated via GitHub Actions.
+          EOF
+            sed -i 's/^          //' /tmp/hf_bundle/README.md
+          else
+            echo "Bundling live Docker server edition (sdk: docker) with static fallback data..."
+            node scripts/build_pages.js
+            cp Dockerfile .dockerignore README.md package.json server.js /tmp/hf_bundle/
+            cp -r static /tmp/hf_bundle/static
+            cp -r dist/data /tmp/hf_bundle/static/data
+          fi
 
           cd /tmp/hf_bundle
           git init -b main
           git config user.name "${HF_USER}"
           git config user.email "${HF_USER}@users.noreply.huggingface.co"
           git add .
-          git commit -m "Deploy Shepherd Capital Markets Dashboard (${GITHUB_SHA::7})"
+          git commit -m "Deploy Shepherd Capital Dashboard [${DEPLOY_MODE}] (${GITHUB_SHA::7})"
           git push --force "https://${HF_USER}:${HF_TOKEN}@huggingface.co/spaces/${HF_USER}/${SPACE_NAME}" main:main
 
           SPACE_URL="https://huggingface.co/spaces/${HF_USER}/${SPACE_NAME}"
-          DIRECT_URL="https://${HF_USER}-${SPACE_NAME}.hf.space"
           {
-            echo "### 🚀 Hugging Face Space 部署成功！"
-            echo "- **Space 主頁**：[${SPACE_URL}](${SPACE_URL})"
-            echo "- **全螢幕獨立看盤網址**：[${DIRECT_URL}](${DIRECT_URL})"
+            echo "### 🚀 Hugging Face Space 部署成功（模式：\`${DEPLOY_MODE}\`）"
+            echo "- **Space 網址**：[${SPACE_URL}](${SPACE_URL})"
+            echo "- **退回機制提示**：未來若想永久改為純靜態網頁，只需在 Run workflow 選擇 \`static\`（或在 GitHub Variables 新增 \`HF_DEPLOY_MODE=static\`），Space 就會自動轉為免伺服器的純靜態網頁！"
           } >> "$GITHUB_STEP_SUMMARY"

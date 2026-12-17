@@ -8,8 +8,9 @@
    ========================================================================= */
 
 window.SHEPHERD_API = (function () {
-  const IS_STATIC_HOST =
+  let useStaticFallback =
     window.location.hostname.endsWith('github.io') ||
+    window.location.hostname.includes('.static.hf.space') ||
     window.location.protocol === 'file:';
 
   const JSON_CACHE = {};
@@ -275,11 +276,17 @@ window.SHEPHERD_API = (function () {
   }
 
   async function request(apiUrl) {
-    if (!IS_STATIC_HOST) {
+    if (!useStaticFallback) {
       try {
         const res = await fetch(apiUrl);
         if (res.ok) return await res.json();
-      } catch (_) { /* fall through to static snapshot */ }
+        if (res.status === 404 || res.status === 502 || res.status === 503) {
+          // Automatic fallback to pure static webpage mode if backend container is disabled/switched to static SDK
+          useStaticFallback = true;
+        }
+      } catch (_) {
+        useStaticFallback = true;
+      }
     }
 
     const u = new URL(apiUrl, window.location.origin);
