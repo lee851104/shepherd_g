@@ -1226,6 +1226,9 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, `http://${req.headers.host || '127.0.0.1:8000'}`);
     const p = u.pathname;
 
+    if (p === '/healthz') {
+      return sendJson(res, 200, { status: 'ok', service: 'shepherd-capital-markets' });
+    }
     if (p === '/' || p === '/index.html') {
       return sendFile(res, path.join(STATIC_DIR, 'index.html'));
     }

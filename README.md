@@ -1,9 +1,21 @@
+---
+title: Shepherd Capital Markets Dashboard
+emoji: 📈
+colorFrom: yellow
+colorTo: gray
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # SHEPHERD CAPITAL MARKETS — MARKET DASHBOARD
 
-復刻自 YouTube 頻道 **Shepherd Capital (`@ShepherdCapital`)** 影片中使用的黑橘色彭博風暗黑投研終端機，支援 **GitHub Actions 每日自動更新數據並部署至 GitHub Pages**，也可於本機零依賴啟動即時伺服器。
+復刻自 YouTube 頻道 **Shepherd Capital (`@ShepherdCapital`)** 影片中使用的黑橘色彭博風暗黑投研終端機。
 
-- **線上網頁 (GitHub Pages)**：`https://lee851104.github.io/shepherd_g/`
-- **GitHub Actions 自動更新**：每次 `push`、手動觸發 `Run workflow`、或美股每個交易日收盤後（`21:30 UTC`）皆會自動抓取最新 Yahoo Finance 行情並重新部署靜態看盤網站。
+支援三種運行與部署方式：
+1. **Hugging Face Spaces (Docker 動態後端版)**：全天候執行 `node server.js`（Port `7860`），支援線上即時查詢**全球任意美股／ETF 代號**並即時運算所有技術與基本面指標。
+2. **GitHub Pages (靜態每日自動更新版)**：`https://lee851104.github.io/shepherd_g/`
+3. **本機快速啟動 (Windows 零依賴版)**：雙擊 `啟動看盤終端機.bat` 或執行 `node server.js` 開啟 `http://127.0.0.1:8000`。
 
 ## 九大核心看盤分頁
 
@@ -18,13 +30,3 @@
 7. **VALUATION & QUALITY**：8 大估值倍數、10 大獲利品質指標（含 `ROIC`、`Rule of 40`）與年度/季度 2×2 財務趨勢圖。
 8. **FINANCIALS**：損益表、利潤率與成長率明細、資產負債表、現金流量表（含 YoY 變動）。
 9. **REL VALUE**：同業 13 欄位橫向對標表（橘底高亮目標股 + 自動計算同業 `MEDIAN` 中位數 + 欄位排序）。
-
-## 本機快速啟動（零依賴 Node.js 版）
-
-Windows 可直接雙擊 `啟動看盤終端機.bat`，或在終端機執行：
-
-```powershell
-node server.js
-```
-
-開啟瀏覽器前往：`http://127.0.0.1:8000`

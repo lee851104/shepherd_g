@@ -1,0 +1,79 @@
+name: Sync & Deploy to Hugging Face Spaces
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+    inputs:
+      space_name:
+        description: "Hugging Face Space 名稱"
+        required: false
+        default: "shepherd-capital-dashboard"
+      private_space:
+        description: "是否建立為私人 Space (HF Pro 可用)"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  deploy-hf-space:
+    runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SPACE_NAME: ${{ inputs.space_name || 'shepherd-capital-dashboard' }}
+      PRIVATE_SPACE: ${{ inputs.private_space || false }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-create & push Docker Space to Hugging Face
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::notice::尚未設定 HF_TOKEN Secret。設定完成後重跑此 Action 即可自動建立並部署 Hugging Face Space！"
+            echo "### 尚未綁定 \`HF_TOKEN\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "請至 GitHub Repo **Settings → Secrets and variables → Actions** 新增名為 \`HF_TOKEN\` 的 Write Token，或在本機執行 \`gh secret set HF_TOKEN\` 後點擊 **Re-run jobs**。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          set -e
+
+          # 1. Detect Hugging Face username automatically from HF_TOKEN
+          WHOAMI=$(curl -sS -f -H "Authorization: Bearer ${HF_TOKEN}" https://huggingface.co/api/whoami-v2)
+          HF_USER=$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.name);" "$WHOAMI")
+          echo "Detected Hugging Face account: ${HF_USER}"
+
+          # 2. Ensure Docker Space exists (auto-creates if not yet created; 409 means already exists)
+          HTTP_CODE=$(curl -sS -o /tmp/hf_create.json -w "%{http_code}" \
+            -X POST https://huggingface.co/api/repos/create \
+            -H "Authorization: Bearer ${HF_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"type\":\"space\",\"name\":\"${SPACE_NAME}\",\"sdk\":\"docker\",\"private\":${PRIVATE_SPACE}}")
+
+          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "409" ]; then
+            echo "Failed to create/verify Space (HTTP ${HTTP_CODE}):"
+            cat /tmp/hf_create.json
+            exit 1
+          fi
+          echo "Hugging Face Space ${HF_USER}/${SPACE_NAME} verified (HTTP ${HTTP_CODE})."
+
+          # 3. Stage clean Docker Space bundle & push to Hugging Face
+          rm -rf /tmp/hf_bundle
+          mkdir -p /tmp/hf_bundle
+          cp Dockerfile .dockerignore README.md package.json server.js /tmp/hf_bundle/
+          cp -r static /tmp/hf_bundle/static
+
+          cd /tmp/hf_bundle
+          git init -b main
+          git config user.name "${HF_USER}"
+          git config user.email "${HF_USER}@users.noreply.huggingface.co"
+          git add .
+          git commit -m "Deploy Shepherd Capital Markets Dashboard (${GITHUB_SHA::7})"
+          git push --force "https://${HF_USER}:${HF_TOKEN}@huggingface.co/spaces/${HF_USER}/${SPACE_NAME}" main:main
+
+          SPACE_URL="https://huggingface.co/spaces/${HF_USER}/${SPACE_NAME}"
+          DIRECT_URL="https://${HF_USER}-${SPACE_NAME}.hf.space"
+          {
+            echo "### 🚀 Hugging Face Space 部署成功！"
+            echo "- **Space 主頁**：[${SPACE_URL}](${SPACE_URL})"
+            echo "- **全螢幕獨立看盤網址**：[${DIRECT_URL}](${DIRECT_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
