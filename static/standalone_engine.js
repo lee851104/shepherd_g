@@ -192,6 +192,85 @@ window.SHEPHERD_API = (function () {
     };
   }
 
+  function computeSrBands(rows) {
+    if (!rows || rows.length < 30) return [];
+    const look = rows.slice(-320);
+    const lastClose = look[look.length - 1].close;
+    const w52 = rows.slice(-252);
+    let hi52 = -Infinity, hi52Date = w52[w52.length - 1].date;
+    let lo52 = Infinity, lo52Date = w52[0].date;
+    w52.forEach((r) => {
+      if (r.high > hi52) { hi52 = r.high; hi52Date = r.date; }
+      if (r.low < lo52) { lo52 = r.low; lo52Date = r.date; }
+    });
+    const cands = [
+      { price: hi52, type: 'S', weight: 3, desc: `52w high ${hi52Date} ${hi52.toFixed(2)}` },
+      { price: lo52, type: 'S', weight: 3, desc: `52w low ${lo52Date} ${lo52.toFixed(2)}` },
+    ];
+    const win = 10;
+    for (let i = win; i < look.length - win; i++) {
+      let isHi = true, isLo = true;
+      for (let k = i - win; k <= i + win; k++) {
+        if (k === i) continue;
+        if (look[k].high > look[i].high) isHi = false;
+        if (look[k].low < look[i].low) isLo = false;
+      }
+      if (isHi) cands.push({ price: look[i].high, type: 'S', weight: 2, desc: `swing high ${look[i].date} ${look[i].high.toFixed(2)}` });
+      if (isLo) cands.push({ price: look[i].low, type: 'S', weight: 2, desc: `swing low ${look[i].date} ${look[i].low.toFixed(2)}` });
+    }
+    const nBins = 36, step = Math.max(0.01, hi52 - lo52) / nBins;
+    const bins = new Array(nBins).fill(0);
+    w52.forEach((r) => {
+      const tp = (r.high + r.low + r.close) / 3;
+      bins[Math.min(nBins - 1, Math.max(0, Math.floor((tp - lo52) / step)))] += r.volume || 0;
+    });
+    const peaks = [];
+    for (let b = 1; b < nBins - 1; b++) {
+      if (bins[b] > bins[b - 1] && bins[b] > bins[b + 1]) peaks.push({ vol: bins[b], price: lo52 + (b + 0.5) * step });
+    }
+    peaks.sort((a, b) => b.vol - a.vol).slice(0, 6).forEach((p) => {
+      cands.push({ price: p.price, type: 'V', weight: 2, desc: `volume node (HVN) ${p.price.toFixed(2)}` });
+    });
+    [10, 15, 20, 25, 30, 38.2, 50].forEach((pct) => {
+      const lvl = hi52 * (1 - pct / 100);
+      if (lvl >= lo52 * 0.92 && lvl <= hi52 * 0.99) {
+        cands.push({ price: lvl, type: 'D', weight: 1.8, desc: `-${pct}% from 52w high ${lvl.toFixed(2)}` });
+      }
+    });
+    cands.sort((a, b) => a.price - b.price);
+    const clusters = [];
+    cands.forEach((c) => {
+      const lc = clusters[clusters.length - 1];
+      if (lc && (c.price - lc.low) / lc.low <= 0.032 && (c.price - lc.high) / lc.high <= 0.018) {
+        lc.items.push(c); lc.low = Math.min(lc.low, c.price); lc.high = Math.max(lc.high, c.price);
+      } else {
+        clusters.push({ low: c.price, high: c.price, items: [c] });
+      }
+    });
+    const zones = clusters.map((cl) => {
+      const ts = new Set(cl.items.map((x) => x.type));
+      const ord = ['D', 'S', 'V'].filter((t) => ts.has(t));
+      const mid = (cl.low + cl.high) / 2;
+      const w = cl.items.reduce((a, x) => a + x.weight, 0) + ord.length * 2.5;
+      const descs = [];
+      cl.items.sort((a, b) => b.weight - a.weight).forEach((it) => {
+        if (!descs.includes(it.desc) && descs.length < 3) descs.push(it.desc);
+      });
+      return {
+        kind: mid >= lastClose ? 'RES' : 'SUP',
+        low: round(cl.low, 2), high: round(cl.high, 2), mid: round(mid, 2),
+        dist_pct: round((mid / lastClose - 1) * 100, 2),
+        strength: ord.length, code: ord.join(''),
+        score: w - Math.abs(mid / lastClose - 1) * 1.5,
+        reasons: descs.join(' · '),
+      };
+    });
+    return [
+      ...zones.filter((z) => z.kind === 'RES' && z.dist_pct >= 0.4).sort((a, b) => b.score - a.score).slice(0, 4),
+      ...zones.filter((z) => z.kind === 'SUP' && z.dist_pct <= -0.4).sort((a, b) => b.score - a.score).slice(0, 3),
+    ].sort((a, b) => b.mid - a.mid);
+  }
+
   async function staticSingle(sym, maPeriods, slopeWin, period) {
     const sw = Math.max(1, Math.min(60, Number(slopeWin) || 5));
     const uMas = String(maPeriods || '20,50,200')
@@ -257,6 +336,10 @@ window.SHEPHERD_API = (function () {
         dist_200: round(dist200[n - 1], 2),
         z_score: round(zs[n - 1], 2),
         slope_200: round(slopeMap[200][n - 1], 3),
+        slope_200_ann:
+          n > 20 && smaMap[200][n - 1] && smaMap[200][n - 21]
+            ? round((Math.pow(smaMap[200][n - 1] / smaMap[200][n - 21], 252 / 20) - 1) * 100, 2)
+            : round((slopeMap[200][n - 1] || 0) * 252, 2),
       },
       dates: view.map((r) => r.date),
       close: view.map((r) => round(r.close, 2)),
@@ -268,6 +351,7 @@ window.SHEPHERD_API = (function () {
         '200D': view.map((r) => round(slopeMap[200][r.i], 3)),
       },
       zscore: view.map((r) => round(zs[r.i], 3)),
+      sr_bands: computeSrBands(rows),
       forward_40d: {
         sample: bt.length ? `${bt[0].d} – ${bt[bt.length - 1].d}, ${bt.length} sessions` : 'Sample',
         rows: zRows,

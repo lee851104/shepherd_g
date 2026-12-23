@@ -16,7 +16,10 @@ const STATE = {
   rotationData: null,
   rotHighlight: null,
   singleData: null,
-  stCandleMode: false,
+  stCandleMode: true,
+  stZoom: '1Y',
+  stShowSrBands: true,
+  stHiddenMas: {},
   stLog: false,
   fundamentalsData: null,
   vqFreq: 'annual',
@@ -98,7 +101,7 @@ function syncGlobalTicker(sym) {
   if (!clean) return;
   STATE.activeTicker = clean;
   document.querySelectorAll('.dyn-ticker').forEach((el) => { el.textContent = clean; });
-  ['stTicker', 'vqTicker', 'finTicker', 'rvTicker'].forEach((id) => {
+  ['vqTicker', 'finTicker', 'rvTicker'].forEach((id) => {
     const inp = document.getElementById(id);
     if (inp) inp.value = clean;
   });
@@ -189,6 +192,8 @@ async function switchRoute(route, forceReload = false) {
 
 function inspectTicker(sym, targetRoute = 'technicals') {
   syncGlobalTicker(sym);
+  const stInp = document.getElementById('stTicker');
+  if (stInp) stInp.value = (sym || 'NVDA').trim().toUpperCase();
   STATE.loadedPages.valuation = false;
   STATE.loadedPages.financials = false;
   STATE.loadedPages['rel-value'] = false;
@@ -325,8 +330,7 @@ async function loadRatioModule() {
 }
 
 async function loadSingleModule() {
-  const sym = document.getElementById('stTicker').value.trim().toUpperCase() || 'NVDA';
-  syncGlobalTicker(sym);
+  const sym = document.getElementById('stTicker').value.trim().toUpperCase() || 'SOXX';
   const mas = document.getElementById('stMas').value.trim() || '20,50,200';
   const sw = document.getElementById('stSlopeWin').value || '5';
   const period = document.getElementById('stPeriod').value || '5Y';
@@ -336,23 +340,26 @@ async function loadSingleModule() {
   const url = `/api/technicals/single?ticker=${encodeURIComponent(sym)}&ma_periods=${encodeURIComponent(mas)}&slope_window=${encodeURIComponent(sw)}&period=${encodeURIComponent(period)}`;
   const data = await apiGet(url);
   STATE.singleData = data;
+  STATE.stHiddenMas = {};
 
   statusEl.textContent = `Loaded ${data.ticker} as of ${data.as_of}.`;
-  document.getElementById('stPriceTitle').textContent = `${data.ticker} — PRICE & MOVING AVERAGES (${mas})`;
+  const asOfEl = document.getElementById('stAsOfClose');
+  if (asOfEl) asOfEl.textContent = `AS OF CLOSE ${data.as_of}`;
 
   const k = data.kpis;
+  const annSlope = k.slope_200_ann !== undefined && k.slope_200_ann !== null ? k.slope_200_ann : (k.slope_200 || 0) * 252;
   const kpiItems = [
     { lbl: 'PRICE', val: `$${fmtNum(k.price, 2)}` },
-    { lbl: 'DAY', val: fmtSigned(k.day_chg_pct, 2, '%'), cls: clsSigned(k.day_chg_pct) },
+    { lbl: 'LAST DAY', val: fmtSigned(k.day_chg_pct, 2, '%'), cls: clsSigned(k.day_chg_pct) },
     { lbl: '52W HIGH', val: `$${fmtNum(k.high_52w, 2)}` },
     { lbl: '52W LOW', val: `$${fmtNum(k.low_52w, 2)}` },
     { lbl: 'REL VOL', val: `${fmtNum(k.rel_vol, 2)}x` },
     { lbl: '20 DMA', val: k.dma_20 ? `$${fmtNum(k.dma_20, 2)}` : '—' },
     { lbl: '50 DMA', val: k.dma_50 ? `$${fmtNum(k.dma_50, 2)}` : '—' },
     { lbl: '200 DMA', val: k.dma_200 ? `$${fmtNum(k.dma_200, 2)}` : '—' },
-    { lbl: 'DIST vs 200', val: fmtSigned(k.dist_200, 1, '%'), cls: clsSigned(k.dist_200) },
-    { lbl: 'Z-SCORE', val: fmtSigned(k.z_score, 2, 'σ'), cls: clsSigned(k.z_score) },
-    { lbl: '200 DMA SLOPE', val: fmtSigned(k.slope_200, 3, '%/d'), cls: clsSigned(k.slope_200) },
+    { lbl: 'DIST vs 200', val: fmtSigned(k.dist_200, 2, '%'), cls: clsSigned(k.dist_200) },
+    { lbl: 'Z-SCORE', val: fmtSigned(k.z_score, 2, ''), cls: clsSigned(k.z_score) },
+    { lbl: '200 DMA SLOPE (ANN., 20D)', val: fmtSigned(annSlope, 2, '%'), cls: clsSigned(annSlope) },
   ];
   document.getElementById('singleKpiStrip').innerHTML = kpiItems.map((it) => `
     <div class="kpi-card">
@@ -361,7 +368,9 @@ async function loadSingleModule() {
     </div>
   `).join('');
 
+  renderMaChips();
   renderSinglePriceChart();
+  renderSrBandsPanel();
 
   // SMA Slopes
   const chSlopes = getChart('chartSingleSlopes');
@@ -442,38 +451,181 @@ async function loadSingleModule() {
   `;
 }
 
+function maColorFor(periodStr, idx) {
+  if (periodStr === '20') return COLORS.amber;
+  if (periodStr === '50') return COLORS.blue;
+  if (periodStr === '200') return COLORS.green;
+  const extra = [COLORS.cyan, COLORS.purple, '#eab308', '#f472b6'];
+  return extra[idx % extra.length];
+}
+
+function renderMaChips() {
+  const wrap = document.getElementById('stMaChips');
+  const data = STATE.singleData;
+  if (!wrap || !data) return;
+  const entries = Object.keys(data.mas);
+  wrap.innerHTML = entries
+    .filter((p) => !STATE.stHiddenMas[p])
+    .map((p, idx) => {
+      const col = maColorFor(p, idx);
+      return `<button type="button" class="ma-chip" data-ma="${p}" title="Remove SMA ${p}">
+        <span class="chip-dot" style="background:${col}"></span>SMA ${p} &times;
+      </button>`;
+    })
+    .join('');
+  wrap.querySelectorAll('.ma-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      STATE.stHiddenMas[btn.dataset.ma] = true;
+      renderMaChips();
+      renderSinglePriceChart();
+    });
+  });
+}
+
+function renderSrBandsPanel() {
+  const el = document.getElementById('srBandsPanel');
+  const data = STATE.singleData;
+  if (!el || !data) return;
+  const bands = data.sr_bands || [];
+  if (!STATE.stShowSrBands || !bands.length) {
+    el.classList.toggle('hidden', !STATE.stShowSrBands);
+    if (!bands.length) el.innerHTML = '<div class="sr-header"><strong>SUPPORT / RESISTANCE BANDS</strong> · No confluence zones detected</div>';
+    return;
+  }
+  el.classList.remove('hidden');
+  const dotsHtml = (n) => '●'.repeat(Math.min(3, n)) + '○'.repeat(Math.max(0, 3 - n));
+  const rangeTxt = (b) => (Math.abs(b.high - b.low) < 0.05 ? `$${b.mid.toFixed(2)}` : `$${b.low.toFixed(2)} – $${b.high.toFixed(2)}`);
+
+  el.innerHTML = `
+    <div class="sr-header">
+      <strong>SUPPORT / RESISTANCE BANDS</strong>
+      as of ${data.as_of} &middot; ${bands.length} confluence zones &middot; strength = number of distinct signal types (swing / volume / drawdown)
+    </div>
+    ${bands.map((b) => `
+      <div class="sr-row">
+        <span class="sr-tag ${b.kind === 'RES' ? 'res' : 'sup'}"><span class="sr-sq"></span>${b.kind}</span>
+        <span class="sr-price">${rangeTxt(b)}</span>
+        <span class="${b.kind === 'RES' ? 'muted' : 'teal-text'}">${fmtSigned(b.dist_pct, 2, '%')}</span>
+        <span class="sr-dots">${dotsHtml(b.strength)} ${b.code}</span>
+        <span class="sr-reasons" title="${b.reasons}">${b.reasons}</span>
+      </div>
+    `).join('')}
+  `;
+}
+
+function sliceSingleZoom(data) {
+  const z = STATE.stZoom || '1Y';
+  const dates = data.dates;
+  let start = 0;
+  if (z === 'YTD') {
+    const yr = dates[dates.length - 1].slice(0, 4);
+    const idx = dates.findIndex((d) => d.startsWith(yr));
+    start = idx >= 0 ? idx : Math.max(0, dates.length - 200);
+  } else {
+    const barMap = { '1M': 22, '3M': 64, '6M': 128, '1Y': 253, '3Y': 758, '5Y': 1260, '10Y': 2520 };
+    const n = barMap[z] || 253;
+    start = Math.max(0, dates.length - n);
+  }
+  const mas = {};
+  Object.entries(data.mas).forEach(([k, arr]) => { mas[k] = arr.slice(start); });
+  return {
+    dates: dates.slice(start),
+    close: data.close.slice(start),
+    ohlc: data.ohlc.slice(start),
+    mas,
+  };
+}
+
 function renderSinglePriceChart() {
   const data = STATE.singleData;
   if (!data) return;
+  const view = sliceSingleZoom(data);
   const ch = getChart('chartSinglePrice');
-  const maPalette = [COLORS.cyan, COLORS.amber, '#d1d5db', COLORS.purple, COLORS.green];
   const series = [];
+
+  const bands = STATE.stShowSrBands ? (data.sr_bands || []) : [];
+  const markAreas = [];
+  const markLines = [];
+
+  bands.forEach((b) => {
+    const isRes = b.kind === 'RES';
+    const pad = Math.max(0.25, b.mid * 0.0035);
+    const yLo = Math.abs(b.high - b.low) < 0.05 ? b.mid - pad : b.low;
+    const yHi = Math.abs(b.high - b.low) < 0.05 ? b.mid + pad : b.high;
+    const badgeTxt = Math.abs(b.high - b.low) < 0.05
+      ? `${b.kind} ${b.mid.toFixed(2)}`
+      : `${b.kind} ${b.low.toFixed(2)}–${b.high.toFixed(2)}`;
+
+    markAreas.push([
+      {
+        yAxis: yLo,
+        itemStyle: {
+          color: isRes ? 'rgba(220, 53, 69, 0.14)' : 'rgba(32, 182, 148, 0.14)',
+          borderColor: isRes ? 'rgba(220, 53, 69, 0.55)' : 'rgba(32, 182, 148, 0.55)',
+          borderWidth: 1,
+          borderType: 'dashed',
+        },
+      },
+      { yAxis: yHi },
+    ]);
+
+    markLines.push({
+      yAxis: b.mid,
+      lineStyle: {
+        color: isRes ? 'rgba(220, 53, 69, 0.65)' : 'rgba(32, 182, 148, 0.65)',
+        type: 'dotted',
+        width: 1,
+      },
+      label: {
+        show: true,
+        position: 'end',
+        formatter: badgeTxt,
+        backgroundColor: isRes ? '#c93b4b' : '#1b9e82',
+        color: '#ffffff',
+        fontFamily: FONT_MONO,
+        fontSize: 9.5,
+        fontWeight: 700,
+        padding: [2, 5],
+        borderRadius: 2,
+      },
+    });
+  });
+
+  const baseMark = bands.length
+    ? {
+        markArea: { silent: true, data: markAreas },
+        markLine: { silent: true, symbol: 'none', data: markLines },
+      }
+    : {};
 
   if (STATE.stCandleMode) {
     series.push({
       name: data.ticker,
       type: 'candlestick',
-      data: data.ohlc,
+      data: view.ohlc,
       itemStyle: {
         color: COLORS.teal,
         color0: COLORS.red,
         borderColor: COLORS.teal,
         borderColor0: COLORS.red,
       },
+      ...baseMark,
     });
   } else {
     series.push({
       name: data.ticker,
       type: 'line',
-      data: data.close,
+      data: view.close,
       showSymbol: false,
-      lineStyle: { width: 1.6, color: COLORS.blue },
-      itemStyle: { color: COLORS.blue },
+      lineStyle: { width: 1.6, color: '#e5e7eb' },
+      itemStyle: { color: '#e5e7eb' },
+      ...baseMark,
     });
   }
 
-  Object.entries(data.mas).forEach(([p, arr], idx) => {
-    const col = maPalette[idx % maPalette.length];
+  Object.entries(view.mas).forEach(([p, arr], idx) => {
+    if (STATE.stHiddenMas[p]) return;
+    const col = maColorFor(p, idx);
     series.push({
       name: `SMA ${p}`,
       type: 'line',
@@ -484,18 +636,27 @@ function renderSinglePriceChart() {
     });
   });
 
+  // Include band range in y-axis domain when close enough so overhead resistance / nearby support stays visible
+  let yMin = null, yMax = null;
+  if (bands.length && !STATE.stLog) {
+    const lows = view.ohlc.map((x) => x[2]).filter(Number.isFinite);
+    const highs = view.ohlc.map((x) => x[3]).filter(Number.isFinite);
+    const bandHighs = bands.map((b) => b.high);
+    const bandLows = bands.map((b) => b.low);
+    yMin = Math.floor(Math.min(...lows, ...bandLows) * 0.96);
+    yMax = Math.ceil(Math.max(...highs, ...bandHighs) * 1.03);
+  }
+
   ch.setOption({
     animation: false,
-    grid: baseGrid(36, 14, 56, 20),
+    grid: baseGrid(32, 16, 52, bands.length ? 132 : 22),
     tooltip: baseTooltip('axis'),
-    legend: {
-      bottom: 2,
-      textStyle: { color: '#9ca3af', fontFamily: FONT_MONO, fontSize: 10 },
-    },
-    xAxis: { type: 'category', data: data.dates, axisLabel: { color: COLORS.axis, fontSize: 10 } },
+    xAxis: { type: 'category', data: view.dates, axisLabel: { color: COLORS.axis, fontSize: 10 } },
     yAxis: {
       type: STATE.stLog ? 'log' : 'value',
       scale: true,
+      min: yMin,
+      max: yMax,
       splitLine: { lineStyle: { color: COLORS.grid } },
       axisLabel: { color: COLORS.axis, fontSize: 10 },
     },
@@ -1575,6 +1736,38 @@ document.addEventListener('DOMContentLoaded', () => {
     STATE.stLog = !STATE.stLog;
     e.currentTarget.classList.toggle('active', STATE.stLog);
     renderSinglePriceChart();
+  });
+  document.querySelectorAll('#stZoomGroup button[data-z]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      STATE.stZoom = btn.dataset.z;
+      document.querySelectorAll('#stZoomGroup button[data-z]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderSinglePriceChart();
+    });
+  });
+  document.getElementById('stSrBandsBtn').addEventListener('click', (e) => {
+    STATE.stShowSrBands = !STATE.stShowSrBands;
+    e.currentTarget.classList.toggle('active', STATE.stShowSrBands);
+    renderSinglePriceChart();
+    renderSrBandsPanel();
+  });
+  document.getElementById('stAddIndBtn').addEventListener('click', () => {
+    // Restore hidden MAs if any, or prompt for a new SMA period
+    if (Object.keys(STATE.stHiddenMas).length > 0) {
+      STATE.stHiddenMas = {};
+      renderMaChips();
+      renderSinglePriceChart();
+      return;
+    }
+    const addP = window.prompt('輸入想新增的 SMA 均線天數 (例如 10 或 100):', '100');
+    if (addP && /^\d+$/.test(addP.trim())) {
+      const inp = document.getElementById('stMas');
+      const parts = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
+      if (!parts.includes(addP.trim())) {
+        parts.push(addP.trim());
+        inp.value = parts.join(',');
+        loadSingleModule();
+      }
+    }
   });
 
   // MARKETS timeframe & log toggles

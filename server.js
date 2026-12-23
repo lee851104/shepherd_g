@@ -122,7 +122,7 @@ function bdateList(count) {
 
 /* ---------------- LIVE YAHOO FINANCE + SYNTHETIC FALLBACK ---------------- */
 const BASE_PRICE_MAP = {
-  SPY: 595.4, QQQ: 522.8, IWM: 232.1, XSD: 258.4, SMH: 252.6,
+  SPY: 595.4, QQQ: 522.8, IWM: 232.1, SOXX: 214.8, XSD: 258.4, SMH: 252.6,
   IGV: 98.5, RSP: 182.3, GDX: 38.9, GLD: 245.2, HYG: 79.6, IEF: 94.1,
   NVDA: 150.62, TSLA: 436.2, PLTR: 74.25, ORCL: 188.4, AAPL: 246.8,
   MSFT: 448.3, AVGO: 224.5, AMD: 134.8,
@@ -371,7 +371,139 @@ async function getRatioTechnicals(numerator = 'XSD', denominator = 'SMH', period
   };
 }
 
-// PAGE 4B: SINGLE-TICKER TECHNICALS + Z-SCORE 40D FORWARD BACKTEST
+function computeSrBands(rows) {
+  if (!rows || rows.length < 30) return [];
+  const look = rows.slice(-320);
+  const lastClose = look[look.length - 1].close;
+  const w52 = rows.slice(-252);
+
+  let hi52 = -Infinity, hi52Date = w52[w52.length - 1].date;
+  let lo52 = Infinity, lo52Date = w52[0].date;
+  for (const r of w52) {
+    if (r.high > hi52) { hi52 = r.high; hi52Date = r.date; }
+    if (r.low < lo52) { lo52 = r.low; lo52Date = r.date; }
+  }
+
+  const candidates = [];
+  // 1. Swing Highs & Swing Lows (S)
+  candidates.push({ price: hi52, type: 'S', weight: 3, desc: `52w high ${hi52Date} ${hi52.toFixed(2)}` });
+  candidates.push({ price: lo52, type: 'S', weight: 3, desc: `52w low ${lo52Date} ${lo52.toFixed(2)}` });
+
+  const win = 10;
+  for (let i = win; i < look.length - win; i++) {
+    let isHi = true, isLo = true;
+    for (let k = i - win; k <= i + win; k++) {
+      if (k === i) continue;
+      if (look[k].high > look[i].high) isHi = false;
+      if (look[k].low < look[i].low) isLo = false;
+    }
+    if (isHi) {
+      candidates.push({
+        price: look[i].high,
+        type: 'S',
+        weight: 2,
+        desc: `swing high ${look[i].date} ${look[i].high.toFixed(2)}`,
+      });
+    }
+    if (isLo) {
+      candidates.push({
+        price: look[i].low,
+        type: 'S',
+        weight: 2,
+        desc: `swing low ${look[i].date} ${look[i].low.toFixed(2)}`,
+      });
+    }
+  }
+
+  // 2. Volume Profile High-Volume Nodes (V)
+  const nBins = 36;
+  const span = Math.max(0.01, hi52 - lo52);
+  const step = span / nBins;
+  const bins = new Array(nBins).fill(0);
+  for (const r of w52) {
+    const tp = (r.high + r.low + r.close) / 3;
+    const bIdx = Math.min(nBins - 1, Math.max(0, Math.floor((tp - lo52) / step)));
+    bins[bIdx] += r.volume || 0;
+  }
+  const peakBins = [];
+  for (let b = 1; b < nBins - 1; b++) {
+    if (bins[b] > bins[b - 1] && bins[b] > bins[b + 1]) {
+      peakBins.push({ b, vol: bins[b], price: lo52 + (b + 0.5) * step });
+    }
+  }
+  peakBins.sort((a, b) => b.vol - a.vol);
+  for (const pk of peakBins.slice(0, 6)) {
+    candidates.push({
+      price: pk.price,
+      type: 'V',
+      weight: 2,
+      desc: `volume node (HVN) ${pk.price.toFixed(2)}`,
+    });
+  }
+
+  // 3. Drawdown Landmarks from 52w High (D)
+  for (const pct of [10, 15, 20, 25, 30, 38.2, 50]) {
+    const lvl = hi52 * (1 - pct / 100);
+    if (lvl >= lo52 * 0.92 && lvl <= hi52 * 0.99) {
+      candidates.push({
+        price: lvl,
+        type: 'D',
+        weight: 1.8,
+        desc: `-${pct}% from 52w high ${lvl.toFixed(2)}`,
+      });
+    }
+  }
+
+  // Cluster nearby candidates (~2.2% band width)
+  candidates.sort((a, b) => a.price - b.price);
+  const clusters = [];
+  for (const c of candidates) {
+    const lastC = clusters[clusters.length - 1];
+    if (lastC && (c.price - lastC.low) / lastC.low <= 0.032 && (c.price - lastC.high) / lastC.high <= 0.018) {
+      lastC.items.push(c);
+      lastC.low = Math.min(lastC.low, c.price);
+      lastC.high = Math.max(lastC.high, c.price);
+    } else {
+      clusters.push({ low: c.price, high: c.price, items: [c] });
+    }
+  }
+
+  const zones = clusters.map((cl) => {
+    const typeSet = new Set(cl.items.map((x) => x.type));
+    const orderedTypes = ['D', 'S', 'V'].filter((t) => typeSet.has(t));
+    const mid = (cl.low + cl.high) / 2;
+    const totalWeight = cl.items.reduce((a, x) => a + x.weight, 0) + orderedTypes.length * 2.5;
+    // Deduplicate descriptions cleanly
+    const uniqDescs = [];
+    for (const it of cl.items.sort((a, b) => b.weight - a.weight)) {
+      if (!uniqDescs.includes(it.desc) && uniqDescs.length < 3) uniqDescs.push(it.desc);
+    }
+    return {
+      kind: mid >= lastClose ? 'RES' : 'SUP',
+      low: round(cl.low, 2),
+      high: round(cl.high, 2),
+      mid: round(mid, 2),
+      dist_pct: round((mid / lastClose - 1) * 100, 2),
+      strength: orderedTypes.length,
+      code: orderedTypes.join(''),
+      score: totalWeight - Math.abs(mid / lastClose - 1) * 1.5,
+      reasons: uniqDescs.join(' · '),
+    };
+  });
+
+  const resZones = zones
+    .filter((z) => z.kind === 'RES' && z.dist_pct >= 0.4)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+  const supZones = zones
+    .filter((z) => z.kind === 'SUP' && z.dist_pct <= -0.4)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  return [...resZones, ...supZones].sort((a, b) => b.mid - a.mid);
+}
+
+// PAGE 4B: SINGLE-TICKER TECHNICALS + Z-SCORE 40D FORWARD BACKTEST + S/R BANDS
 async function getSingleTechnicals(ticker = 'NVDA', maPeriods = '20,50,200', slopeWin = 5, period = '5Y') {
   const sym = (ticker || 'NVDA').trim().toUpperCase();
   const sw = Math.max(1, Math.min(60, Number(slopeWin) || 5));
@@ -453,7 +585,13 @@ async function getSingleTechnicals(ticker = 'NVDA', maPeriods = '20,50,200', slo
     dist_200: round(dist200[n - 1], 2),
     z_score: round(zscore[n - 1], 2),
     slope_200: round(slopeMap[200][n - 1], 3),
+    slope_200_ann:
+      n > 20 && smaMap[200][n - 1] && smaMap[200][n - 21]
+        ? round((Math.pow(smaMap[200][n - 1] / smaMap[200][n - 21], 252 / 20) - 1) * 100, 2)
+        : round((slopeMap[200][n - 1] || 0) * 252, 2),
   };
+
+  const srBands = computeSrBands(rows);
 
   const indexed = rows.map((r, i) => ({ ...r, idx: i }));
   const view = sliceRowsByPeriod(indexed, period);
@@ -480,6 +618,7 @@ async function getSingleTechnicals(ticker = 'NVDA', maPeriods = '20,50,200', slo
       '200D': view.map((r) => round(slopeMap[200][r.idx], 3)),
     },
     zscore: view.map((r) => round(zscore[r.idx], 3)),
+    sr_bands: srBands,
     forward_40d: {
       sample: btSamples.length
         ? `${btSamples[0].date} – ${btSamples[btSamples.length - 1].date}, ${btSamples.length} sessions`

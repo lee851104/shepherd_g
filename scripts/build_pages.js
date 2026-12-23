@@ -50,7 +50,7 @@ async function main() {
 
   // Pre-fetch 10Y daily OHLCV series for popular ETFs & stocks so Ratio & Single-Ticker backtests use real Yahoo data!
   const coreTickers = [
-    'XSD', 'SMH', 'QQQ', 'SPY', 'IGV', 'RSP', 'IWM', 'XLY', 'XLP', 'GDX', 'GLD', 'HYG', 'IEF',
+    'SOXX', 'XSD', 'SMH', 'QQQ', 'SPY', 'IGV', 'RSP', 'IWM', 'XLY', 'XLP', 'GDX', 'GLD', 'HYG', 'IEF',
     'NVDA', 'TSLA', 'PLTR', 'ORCL', 'AAPL', 'MSFT', 'AVGO', 'AMD', 'AMZN', 'GOOGL', 'META', 'MU',
   ];
   console.log(`[build_pages] Fetching 10Y OHLCV series for ${coreTickers.length} core tickers...`);
