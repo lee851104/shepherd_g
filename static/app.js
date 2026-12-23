@@ -15,6 +15,9 @@ const STATE = {
   heatmapHorizon: 'd1',
   rotationData: null,
   rotHighlight: null,
+  ratioData: null,
+  rsCandleMode: false,
+  rsShowSrBands: true,
   singleData: null,
   stCandleMode: true,
   stZoom: '1Y',
@@ -207,80 +210,56 @@ function inspectTicker(sym, targetRoute = 'technicals') {
 /* =========================================================================
    PAGE 4: TECHNICALS (MODULE A: RATIO + 60/200MA + MACD 8/17/9, MODULE B: SINGLE)
    ========================================================================= */
+async function resolveConceptInput(rawVal, fallback = 'SOXX') {
+  const txt = (rawVal || '').trim();
+  if (!txt) return fallback;
+  // If plain ASCII ticker symbol, return directly
+  if (/^[a-zA-Z0-9.\-^]{1,10}$/.test(txt)) {
+    // Still check exact match or alias in concept search only if not standard uppercase ticker
+    return txt.toUpperCase();
+  }
+  // Chinese or multi-word concept query -> resolve best matching symbol via /api/search
+  try {
+    const res = await apiGet(`/api/search?q=${encodeURIComponent(txt)}`);
+    if (res && res.items && res.items.length > 0) {
+      return res.items[0].symbol;
+    }
+  } catch (_) { /* ignore */ }
+  return txt.toUpperCase();
+}
+
 async function loadRatioModule() {
-  const num = document.getElementById('rsNum').value.trim().toUpperCase() || 'XSD';
-  const den = document.getElementById('rsDen').value.trim().toUpperCase() || 'SMH';
+  const numInput = document.getElementById('rsNum');
+  const denInput = document.getElementById('rsDen');
+  const num = await resolveConceptInput(numInput.value, 'SOXX');
+  const den = await resolveConceptInput(denInput.value, 'SPY');
+  numInput.value = num;
+  denInput.value = den;
+
   const period = document.getElementById('rsPeriod').value || '1Y';
   const statusEl = document.getElementById('rsStatusText');
   statusEl.textContent = `Loading ${num}/${den}...`;
 
-  const data = await apiGet(`/api/technicals/ratio?numerator=${encodeURIComponent(num)}&denominator=${encodeURIComponent(den)}&period=${encodeURIComponent(period)}`);
+  // Highlight matching quick concept pill if any
+  document.querySelectorAll('#conceptQuickPills button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.num === num && b.dataset.den === den);
+  });
 
-  document.getElementById('rsChartTitle').textContent = `${data.pair} RATIO + 60/200-DAY MOVING AVERAGE`;
+  const data = await apiGet(`/api/technicals/ratio?numerator=${encodeURIComponent(num)}&denominator=${encodeURIComponent(den)}&period=${encodeURIComponent(period)}`);
+  STATE.ratioData = data;
+
+  const titleLabel = data.num_concept && data.num_concept !== data.numerator
+    ? `${data.pair} (${data.num_concept} vs ${data.denominator}) RATIO + 60/200-DAY MA`
+    : `${data.pair} RATIO + 60/200-DAY MOVING AVERAGE`;
+  document.getElementById('rsChartTitle').textContent = titleLabel;
   statusEl.textContent = `Loaded ${data.pair} as of ${data.as_of}.`;
 
-  const chRatio = getChart('chartRsRatio');
-  chRatio.setOption({
-    animation: false,
-    grid: baseGrid(40, 14, 52, 20),
-    tooltip: baseTooltip('axis'),
-    legend: {
-      bottom: 2,
-      icon: 'rect',
-      itemWidth: 10,
-      itemHeight: 10,
-      textStyle: { color: '#9ca3af', fontFamily: FONT_MONO, fontSize: 10.5 },
-      data: ['Ratio', '60MA', '200MA'],
-    },
-    xAxis: {
-      type: 'category',
-      data: data.dates,
-      axisLine: { lineStyle: { color: '#22262f' } },
-      axisLabel: { color: COLORS.axis, fontFamily: FONT_MONO, fontSize: 10 },
-    },
-    yAxis: {
-      type: 'value',
-      scale: true,
-      splitLine: { lineStyle: { color: COLORS.grid } },
-      axisLabel: {
-        color: COLORS.axis,
-        fontFamily: FONT_MONO,
-        fontSize: 10,
-        formatter: (v) => Number(v).toFixed(2),
-      },
-    },
-    series: [
-      {
-        name: 'Ratio',
-        type: 'line',
-        data: data.ratio,
-        showSymbol: false,
-        lineStyle: { width: 1.5, color: COLORS.blue },
-        itemStyle: { color: COLORS.blue },
-      },
-      {
-        name: '60MA',
-        type: 'line',
-        data: data.ma60,
-        showSymbol: false,
-        lineStyle: { width: 1.5, color: COLORS.amber },
-        itemStyle: { color: COLORS.amber },
-      },
-      {
-        name: '200MA',
-        type: 'line',
-        data: data.ma200,
-        showSymbol: false,
-        lineStyle: { width: 1.3, color: COLORS.gray },
-        itemStyle: { color: COLORS.gray },
-      },
-    ],
-  }, true);
+  renderRatioMainChart();
 
   const chMacd = getChart('chartRsMacd');
   chMacd.setOption({
     animation: false,
-    grid: baseGrid(28, 12, 52, 20),
+    grid: baseGrid(28, 12, 52, STATE.rsShowSrBands && (data.sr_bands || []).length ? 128 : 20),
     tooltip: baseTooltip('axis'),
     xAxis: {
       type: 'category',
@@ -329,8 +308,130 @@ async function loadRatioModule() {
   }, true);
 }
 
+function renderRatioMainChart() {
+  const data = STATE.ratioData;
+  if (!data) return;
+  const chRatio = getChart('chartRsRatio');
+  const bands = STATE.rsShowSrBands ? (data.sr_bands || []) : [];
+
+  const markAreas = [];
+  const markLines = [];
+  bands.forEach((b) => {
+    const isRes = b.kind === 'RES';
+    const pad = Math.max(0.0015, b.mid * 0.004);
+    const yLo = Math.abs(b.high - b.low) < 0.0005 ? b.mid - pad : b.low;
+    const yHi = Math.abs(b.high - b.low) < 0.0005 ? b.mid + pad : b.high;
+    const badgeTxt = Math.abs(b.high - b.low) < 0.0008
+      ? `${b.kind} ${b.mid.toFixed(3)}`
+      : `${b.kind} ${b.low.toFixed(3)}–${b.high.toFixed(3)}`;
+
+    markAreas.push([
+      {
+        yAxis: yLo,
+        itemStyle: {
+          color: isRes ? 'rgba(220, 53, 69, 0.13)' : 'rgba(32, 182, 148, 0.13)',
+          borderColor: isRes ? 'rgba(220, 53, 69, 0.5)' : 'rgba(32, 182, 148, 0.5)',
+          borderWidth: 1,
+          borderType: 'dashed',
+        },
+      },
+      { yAxis: yHi },
+    ]);
+    markLines.push({
+      yAxis: b.mid,
+      lineStyle: { color: isRes ? 'rgba(220, 53, 69, 0.65)' : 'rgba(32, 182, 148, 0.65)', type: 'dotted', width: 1 },
+      label: {
+        show: true,
+        position: 'end',
+        formatter: badgeTxt,
+        backgroundColor: isRes ? '#c93b4b' : '#1b9e82',
+        color: '#fff',
+        fontFamily: FONT_MONO,
+        fontSize: 9.5,
+        fontWeight: 700,
+        padding: [2, 5],
+        borderRadius: 2,
+      },
+    });
+  });
+
+  const baseMark = bands.length
+    ? { markArea: { silent: true, data: markAreas }, markLine: { silent: true, symbol: 'none', data: markLines } }
+    : {};
+
+  const primarySeries = STATE.rsCandleMode && data.ohlc
+    ? {
+        name: 'Ratio',
+        type: 'candlestick',
+        data: data.ohlc,
+        itemStyle: { color: COLORS.teal, color0: COLORS.red, borderColor: COLORS.teal, borderColor0: COLORS.red },
+        ...baseMark,
+      }
+    : {
+        name: 'Ratio',
+        type: 'line',
+        data: data.ratio,
+        showSymbol: false,
+        lineStyle: { width: 1.6, color: COLORS.blue },
+        itemStyle: { color: COLORS.blue },
+        ...baseMark,
+      };
+
+  chRatio.setOption({
+    animation: false,
+    grid: baseGrid(40, 14, 52, bands.length ? 128 : 20),
+    tooltip: baseTooltip('axis'),
+    legend: {
+      bottom: 2,
+      icon: 'rect',
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { color: '#9ca3af', fontFamily: FONT_MONO, fontSize: 10.5 },
+      data: ['Ratio', '60MA', '200MA'],
+    },
+    xAxis: {
+      type: 'category',
+      data: data.dates,
+      axisLine: { lineStyle: { color: '#22262f' } },
+      axisLabel: { color: COLORS.axis, fontFamily: FONT_MONO, fontSize: 10 },
+    },
+    yAxis: {
+      type: 'value',
+      scale: true,
+      splitLine: { lineStyle: { color: COLORS.grid } },
+      axisLabel: {
+        color: COLORS.axis,
+        fontFamily: FONT_MONO,
+        fontSize: 10,
+        formatter: (v) => Number(v).toFixed(3),
+      },
+    },
+    series: [
+      primarySeries,
+      {
+        name: '60MA',
+        type: 'line',
+        data: data.ma60,
+        showSymbol: false,
+        lineStyle: { width: 1.5, color: COLORS.amber },
+        itemStyle: { color: COLORS.amber },
+      },
+      {
+        name: '200MA',
+        type: 'line',
+        data: data.ma200,
+        showSymbol: false,
+        lineStyle: { width: 1.3, color: COLORS.gray },
+        itemStyle: { color: COLORS.gray },
+      },
+    ],
+  }, true);
+}
+
 async function loadSingleModule() {
-  const sym = document.getElementById('stTicker').value.trim().toUpperCase() || 'SOXX';
+  const stInp = document.getElementById('stTicker');
+  const sym = await resolveConceptInput(stInp.value, 'SOXX');
+  stInp.value = sym;
   const mas = document.getElementById('stMas').value.trim() || '20,50,200';
   const sw = document.getElementById('stSlopeWin').value || '5';
   const period = document.getElementById('stPeriod').value || '5Y';
@@ -1693,24 +1794,156 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('closeInfoModal').addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
 
-  // TECHNICALS — Ratio controls
+  // TECHNICALS — Ratio controls & Concept Search
+  function triggerRatioAndOptionalSync() {
+    loadRatioModule().then(() => {
+      const syncChk = document.getElementById('syncSingleChk');
+      if (syncChk && syncChk.checked) {
+        const numSym = document.getElementById('rsNum').value.trim().toUpperCase();
+        if (numSym) {
+          document.getElementById('stTicker').value = numSym;
+          loadSingleModule();
+        }
+      }
+    });
+  }
+
+  document.querySelectorAll('#conceptQuickPills button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('rsNum').value = btn.dataset.num;
+      document.getElementById('rsDen').value = btn.dataset.den;
+      document.getElementById('rsPreset').value = 'custom';
+      triggerRatioAndOptionalSync();
+    });
+  });
+
   document.getElementById('rsPreset').addEventListener('change', (e) => {
     const val = e.target.value;
     if (val !== 'custom' && val.includes('/')) {
       const [n, d] = val.split('/');
       document.getElementById('rsNum').value = n;
       document.getElementById('rsDen').value = d;
-      loadRatioModule();
+      triggerRatioAndOptionalSync();
     }
   });
-  document.getElementById('btnLoadRatio').addEventListener('click', loadRatioModule);
+  document.getElementById('btnLoadRatio').addEventListener('click', triggerRatioAndOptionalSync);
   ['rsNum', 'rsDen'].forEach((id) => {
     document.getElementById(id).addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         document.getElementById('rsPreset').value = 'custom';
-        loadRatioModule();
+        closeAllAutocompletes();
+        triggerRatioAndOptionalSync();
       }
     });
+  });
+
+  document.getElementById('rsModeLine').addEventListener('click', () => {
+    STATE.rsCandleMode = false;
+    document.getElementById('rsModeLine').classList.add('active');
+    document.getElementById('rsModeCandles').classList.remove('active');
+    renderRatioMainChart();
+  });
+  document.getElementById('rsModeCandles').addEventListener('click', () => {
+    STATE.rsCandleMode = true;
+    document.getElementById('rsModeCandles').classList.add('active');
+    document.getElementById('rsModeLine').classList.remove('active');
+    renderRatioMainChart();
+  });
+  document.getElementById('rsSrBandsBtn').addEventListener('click', (e) => {
+    STATE.rsShowSrBands = !STATE.rsShowSrBands;
+    e.currentTarget.classList.toggle('active', STATE.rsShowSrBands);
+    renderRatioMainChart();
+    loadRatioModule();
+  });
+
+  // Concept & Ticker Live Autocomplete Attachment
+  function closeAllAutocompletes() {
+    document.querySelectorAll('.ac-dropdown').forEach((d) => d.remove());
+  }
+  document.addEventListener('click', closeAllAutocompletes);
+
+  function attachConceptAutocomplete(inputEl, onSelect) {
+    if (!inputEl) return;
+    let timer = null;
+
+    async function openList() {
+      const q = inputEl.value.trim();
+      const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}`);
+      const items = (res && res.items) || [];
+      closeAllAutocompletes();
+      if (!items.length) return;
+
+      const box = document.createElement('div');
+      box.className = 'ac-dropdown';
+      box.innerHTML = items.map((it) => `
+        <div class="ac-item" data-sym="${it.symbol}" data-bench="${it.bench || 'SPY'}">
+          <div>
+            <span class="ac-sym">${it.symbol}</span>
+            <span class="ac-concept">${it.concept || ''}</span>
+            <span class="ac-name">${it.name || ''}</span>
+          </div>
+          <span class="ac-bench">vs ${it.bench || 'SPY'}</span>
+        </div>
+      `).join('');
+      box.addEventListener('click', (ev) => ev.stopPropagation());
+      box.querySelectorAll('.ac-item').forEach((row) => {
+        row.addEventListener('click', () => {
+          const sym = row.dataset.sym;
+          const bench = row.dataset.bench || 'SPY';
+          closeAllAutocompletes();
+          onSelect(sym, bench);
+        });
+      });
+      inputEl.parentElement.appendChild(box);
+    }
+
+    inputEl.addEventListener('focus', () => openList());
+    inputEl.addEventListener('click', (ev) => { ev.stopPropagation(); openList(); });
+    inputEl.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(openList, 160);
+    });
+  }
+
+  attachConceptAutocomplete(document.getElementById('globalConceptSearch'), (sym, bench) => {
+    document.getElementById('globalConceptSearch').value = '';
+    document.getElementById('rsNum').value = sym;
+    document.getElementById('rsDen').value = bench;
+    document.getElementById('rsPreset').value = 'custom';
+    document.getElementById('stTicker').value = sym;
+    syncGlobalTicker(sym);
+    switchRoute('technicals').then(() => {
+      loadRatioModule();
+      loadSingleModule();
+    });
+  });
+
+  attachConceptAutocomplete(document.getElementById('rsNum'), (sym, bench) => {
+    document.getElementById('rsNum').value = sym;
+    if (bench && bench !== sym) document.getElementById('rsDen').value = bench;
+    document.getElementById('rsPreset').value = 'custom';
+    triggerRatioAndOptionalSync();
+  });
+
+  attachConceptAutocomplete(document.getElementById('rsDen'), (sym) => {
+    document.getElementById('rsDen').value = sym;
+    document.getElementById('rsPreset').value = 'custom';
+    loadRatioModule();
+  });
+
+  attachConceptAutocomplete(document.getElementById('stTicker'), (sym) => {
+    document.getElementById('stTicker').value = sym;
+    loadSingleModule();
+  });
+
+  attachConceptAutocomplete(document.getElementById('vqTicker'), (sym) => {
+    document.getElementById('vqTicker').value = sym;
+    loadFundamentalsPages(sym);
+  });
+
+  attachConceptAutocomplete(document.getElementById('rvTicker'), (sym) => {
+    document.getElementById('rvTicker').value = sym;
+    loadRelValuePage(sym);
   });
 
   // TECHNICALS — Single-ticker controls

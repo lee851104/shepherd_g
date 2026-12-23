@@ -160,11 +160,19 @@ window.SHEPHERD_API = (function () {
 
   async function staticRatio(num, den, period) {
     const [r1, r2] = await Promise.all([getSeriesForTicker(num), getSeriesForTicker(den)]);
-    const m2 = new Map(r2.map((x) => [x.date, x.close]));
-    const dates = [], ratio = [];
+    const m2 = new Map(r2.map((x) => [x.date, x]));
+    const dates = [], ratio = [], rRows = [];
     r1.forEach((x) => {
-      const dc = m2.get(x.date);
-      if (dc > 0) { dates.push(x.date); ratio.push(x.close / dc); }
+      const dr = m2.get(x.date);
+      if (dr && dr.close > 0) {
+        const rc = x.close / dr.close;
+        const ro = dr.open > 0 ? x.open / dr.open : rc;
+        const rh = Math.max(ro, rc, x.high / dr.close);
+        const rl = Math.min(ro, rc, x.low / dr.close);
+        dates.push(x.date);
+        ratio.push(rc);
+        rRows.push({ date: x.date, open: ro, high: rh, low: rl, close: rc, volume: x.volume || 1 });
+      }
     });
     const ma60 = rollingMean(ratio, 60, 15);
     const ma200 = rollingMean(ratio, 200, 40);
@@ -172,9 +180,14 @@ window.SHEPHERD_API = (function () {
     const macd = ratio.map((_, i) => (e8[i] != null && e17[i] != null ? e8[i] - e17[i] : null));
     const sig = ema(macd, 9);
     const hist = macd.map((m, i) => (m != null && sig[i] != null ? m - sig[i] : null));
+    const srBands = computeSrBands(rRows.map((r) => ({
+      date: r.date, open: r.open * 100, high: r.high * 100, low: r.low * 100, close: r.close * 100, volume: r.volume,
+    }))).map((b) => ({ ...b, low: round(b.low / 100, 4), high: round(b.high / 100, 4), mid: round(b.mid / 100, 4) }));
 
     const zipped = dates.map((d, i) => ({
-      d, r: round(ratio[i], 5), m60: round(ma60[i], 5), m200: round(ma200[i], 5),
+      d, r: round(ratio[i], 5),
+      ohlc: [round(rRows[i].open, 4), round(rRows[i].close, 4), round(rRows[i].low, 4), round(rRows[i].high, 4)],
+      m60: round(ma60[i], 5), m200: round(ma200[i], 5),
       mc: round(macd[i], 5), sg: round(sig[i], 5), hs: round(hist[i], 5),
     }));
     const view = sliceTail(zipped, period);
@@ -184,11 +197,13 @@ window.SHEPHERD_API = (function () {
       source: 'ACTIONS_SNAPSHOT',
       dates: view.map((x) => x.d),
       ratio: view.map((x) => x.r),
+      ohlc: view.map((x) => x.ohlc),
       ma60: view.map((x) => x.m60),
       ma200: view.map((x) => x.m200),
       macd: view.map((x) => x.mc),
       signal: view.map((x) => x.sg),
       hist: view.map((x) => x.hs),
+      sr_bands: srBands,
     };
   }
 
@@ -376,6 +391,18 @@ window.SHEPHERD_API = (function () {
     const u = new URL(apiUrl, window.location.origin);
     const p = u.pathname;
 
+    if (p.endsWith('/api/search')) {
+      const q = (u.searchParams.get('q') || '').trim().toLowerCase();
+      const cat = await tryJson('./data/concepts.json');
+      const items = (cat.items || []).filter((it) =>
+        !q ||
+        it.symbol.toLowerCase().includes(q) ||
+        it.concept.toLowerCase().includes(q) ||
+        it.name.toLowerCase().includes(q) ||
+        (it.tags || '').toLowerCase().includes(q)
+      ).slice(0, 15);
+      return { query: q, items };
+    }
     if (p.endsWith('/api/markets')) return tryJson('./data/markets.json');
     if (p.endsWith('/api/heatmap')) return tryJson('./data/heatmap.json');
     if (p.endsWith('/api/fixed-income')) return tryJson('./data/fixed-income.json');

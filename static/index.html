@@ -40,6 +40,16 @@
     </div>
 
     <div class="topbar-right">
+      <div class="global-search-wrap">
+        <input
+          id="globalConceptSearch"
+          type="text"
+          placeholder="🔍 查概念/代號 (半導體, AI, 核能, SOXX...)"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
       <div class="ext-tools-wrap">
         <button class="ghost-pill" id="extToolsBtn" type="button" title="External research tools seen in Shepherd Capital videos">
           EXT TOOLS &#9662;
@@ -264,41 +274,66 @@
         <h1>TECHNICALS</h1>
       </div>
 
-      <!-- MODULE A: RELATIVE STRENGTH RATIO -->
+      <!-- MODULE A: RELATIVE STRENGTH RATIO (CONCEPT / TICKER VS BENCHMARK) -->
       <div class="panel">
-        <div class="panel-title">
-          RELATIVE STRENGTH RATIO
-          <span class="inline-info" title="Ratio of Numerator / Denominator daily closes with 60-day & 200-day simple moving averages and MACD (8/17/9).">i</span>
+        <div class="panel-title-row">
+          <div class="panel-title">
+            RELATIVE STRENGTH RATIO &middot; 概念／標的相對大盤強度查詢
+            <span class="inline-info" title="支援直接輸入中文概念（如：半導體、軟體、AI、核能、軍工、生技、黃金）或任意美股/ETF 代號，查詢相對大盤 (SPY/QQQ) 的強弱比值、支撐壓力區間、60/200MA 與 MACD (8/17/9)。">i</span>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="rsModeLine" class="active">LINE</button>
+            <button type="button" id="rsModeCandles">CANDLES</button>
+            <button type="button" id="rsSrBandsBtn" class="active">S/R BANDS</button>
+          </div>
+        </div>
+
+        <div class="concept-pills-bar" id="conceptQuickPills">
+          <span class="pills-lbl">熱門概念查詢：</span>
+          <button type="button" data-num="SOXX" data-den="SPY" class="active">半導體 vs 大盤 (SOXX/SPY)</button>
+          <button type="button" data-num="SMH" data-den="SPY">市值半導體 (SMH/SPY)</button>
+          <button type="button" data-num="XSD" data-den="SMH">等權 vs 市值半導體 (XSD/SMH)</button>
+          <button type="button" data-num="IGV" data-den="SPY">軟體 SaaS (IGV/SPY)</button>
+          <button type="button" data-num="BOTZ" data-den="SPY">AI 機器人 (BOTZ/SPY)</button>
+          <button type="button" data-num="URA" data-den="SPY">核能電力 (URA/SPY)</button>
+          <button type="button" data-num="ITA" data-den="SPY">軍工航太 (ITA/SPY)</button>
+          <button type="button" data-num="XBI" data-den="SPY">生技醫療 (XBI/SPY)</button>
+          <button type="button" data-num="KRE" data-den="SPY">區域銀行 (KRE/SPY)</button>
+          <button type="button" data-num="IWM" data-den="SPY">羅素小型股 (IWM/SPY)</button>
+          <button type="button" data-num="GDX" data-den="GLD">金礦 vs 黃金 (GDX/GLD)</button>
         </div>
 
         <div class="controls-bar">
           <div class="ctrl-field">
             <label for="rsPreset">PRESET</label>
             <select id="rsPreset">
-              <option value="custom" selected>Custom..</option>
-              <option value="SOXX/SPY">SOXX / SPY (Semi ETF vs S&amp;P 500)</option>
-              <option value="SMH/SPY">SMH / SPY (Cap Semi vs S&amp;P 500)</option>
-              <option value="XSD/SMH">XSD / SMH (Equal vs Cap Semi)</option>
-              <option value="SMH/QQQ">SMH / QQQ (Semi vs Nasdaq 100)</option>
-              <option value="IGV/SMH">IGV / SMH (Software vs Semi)</option>
-              <option value="RSP/SPY">RSP / SPY (Equal vs Cap S&amp;P 500)</option>
-              <option value="IWM/SPY">IWM / SPY (Small Cap vs Large Cap)</option>
-              <option value="XLY/XLP">XLY / XLP (Cyclical vs Defensive)</option>
-              <option value="GDX/GLD">GDX / GLD (Gold Miners vs Gold)</option>
-              <option value="HYG/IEF">HYG / IEF (High Yield vs 7-10Y Tsy)</option>
+              <option value="custom">Custom..</option>
+              <option value="SOXX/SPY" selected>SOXX / SPY (半導體 vs 標普大盤)</option>
+              <option value="SMH/SPY">SMH / SPY (市值半導體 vs 標普大盤)</option>
+              <option value="XSD/SMH">XSD / SMH (等權 vs 市值半導體)</option>
+              <option value="SMH/QQQ">SMH / QQQ (半導體 vs 納斯達克)</option>
+              <option value="IGV/SPY">IGV / SPY (北美軟體 vs 標普大盤)</option>
+              <option value="IGV/SMH">IGV / SMH (軟體 vs 半導體)</option>
+              <option value="URA/SPY">URA / SPY (核能電力 vs 標普大盤)</option>
+              <option value="ITA/SPY">ITA / SPY (軍工國防 vs 標普大盤)</option>
+              <option value="RSP/SPY">RSP / SPY (等權重 vs 市值標普)</option>
+              <option value="IWM/SPY">IWM / SPY (小型股 vs 大型股)</option>
+              <option value="XLY/XLP">XLY / XLP (景氣循環 vs 防禦消費)</option>
+              <option value="GDX/GLD">GDX / GLD (金礦股 vs 實體黃金)</option>
+              <option value="HYG/IEF">HYG / IEF (高收益債 vs 中期美債)</option>
             </select>
           </div>
 
           <div class="ctrl-field">
-            <label for="rsNum">NUMERATOR</label>
-            <input id="rsNum" type="text" value="XSD" spellcheck="false" />
+            <label for="rsNum">NUMERATOR (搜尋概念或代號)</label>
+            <input id="rsNum" class="concept-autocomplete" type="text" value="SOXX" placeholder="例: 半導體 或 SOXX" autocomplete="off" spellcheck="false" />
           </div>
 
           <span class="slash-sep">/</span>
 
           <div class="ctrl-field">
-            <label for="rsDen">DENOMINATOR</label>
-            <input id="rsDen" type="text" value="SMH" spellcheck="false" />
+            <label for="rsDen">DENOMINATOR (大盤/比較基準)</label>
+            <input id="rsDen" class="concept-autocomplete" type="text" value="SPY" placeholder="例: SPY 或 QQQ" autocomplete="off" spellcheck="false" />
           </div>
 
           <div class="ctrl-field">
@@ -312,12 +347,16 @@
             </select>
           </div>
 
-          <button class="btn-load" id="btnLoadRatio" type="button">LOAD</button>
-          <span class="status-note" id="rsStatusText">Loading XSD/SMH...</span>
+          <button class="btn-load" id="btnLoadRatio" type="button">查詢 LOAD</button>
+          <label class="sync-check-lbl" title="查詢上方概念時，自動把分子標的同步載入下方的單一標的 K 線與支撐壓力區間">
+            <input type="checkbox" id="syncSingleChk" checked />
+            同步下方 K 線
+          </label>
+          <span class="status-note" id="rsStatusText">Loading SOXX/SPY...</span>
         </div>
 
-        <div class="sub-chart-title" id="rsChartTitle">XSD/SMH RATIO + 60/200-DAY MOVING AVERAGE</div>
-        <div class="chart-box h-320" id="chartRsRatio"></div>
+        <div class="sub-chart-title" id="rsChartTitle">SOXX/SPY RATIO + 60/200-DAY MOVING AVERAGE</div>
+        <div class="chart-box h-340" id="chartRsRatio"></div>
 
         <div class="sub-chart-title mt-18">MACD (8/17/9)</div>
         <div class="chart-box h-210" id="chartRsMacd"></div>
@@ -334,8 +373,8 @@
 
         <div class="controls-bar">
           <div class="ctrl-field">
-            <label for="stTicker">TICKER</label>
-            <input id="stTicker" type="text" value="SOXX" spellcheck="false" />
+            <label for="stTicker">TICKER (搜尋概念或代號)</label>
+            <input id="stTicker" class="concept-autocomplete" type="text" value="SOXX" placeholder="例: 半導體 或 SOXX" autocomplete="off" spellcheck="false" />
           </div>
           <div class="ctrl-field">
             <label for="stMas">MA PERIODS</label>
@@ -519,8 +558,8 @@
       <div class="panel">
         <div class="controls-bar">
           <div class="ctrl-field">
-            <label for="vqTicker">TICKER</label>
-            <input id="vqTicker" type="text" value="NVDA" spellcheck="false" />
+            <label for="vqTicker">TICKER (搜尋概念或個股)</label>
+            <input id="vqTicker" class="concept-autocomplete" type="text" value="NVDA" autocomplete="off" spellcheck="false" />
           </div>
           <button class="btn-load" id="btnLoadValuation" type="button">LOAD</button>
           <span class="ticker-headline" id="vqHeadline">NVDA &middot; $150.62</span>
@@ -615,8 +654,8 @@
       <div class="panel">
         <div class="controls-bar">
           <div class="ctrl-field">
-            <label for="rvTicker">TICKER</label>
-            <input id="rvTicker" type="text" value="NVDA" spellcheck="false" />
+            <label for="rvTicker">TICKER (搜尋概念或個股)</label>
+            <input id="rvTicker" class="concept-autocomplete" type="text" value="NVDA" autocomplete="off" spellcheck="false" />
           </div>
           <div class="ctrl-field">
             <label for="rvGroup">PEER GROUP</label>

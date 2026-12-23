@@ -122,13 +122,129 @@ function bdateList(count) {
 
 /* ---------------- LIVE YAHOO FINANCE + SYNTHETIC FALLBACK ---------------- */
 const BASE_PRICE_MAP = {
-  SPY: 595.4, QQQ: 522.8, IWM: 232.1, SOXX: 214.8, XSD: 258.4, SMH: 252.6,
-  IGV: 98.5, RSP: 182.3, GDX: 38.9, GLD: 245.2, HYG: 79.6, IEF: 94.1,
-  NVDA: 150.62, TSLA: 436.2, PLTR: 74.25, ORCL: 188.4, AAPL: 246.8,
+  SPY: 595.4, QQQ: 522.8, IWM: 232.1, DIA: 438.5, SOXX: 214.8, XSD: 258.4, SMH: 252.6,
+  IGV: 98.5, WCLD: 37.2, CIBR: 64.8, HACK: 72.4, BOTZ: 33.1, AIQ: 39.6, ARKK: 56.4,
+  URA: 31.8, NLR: 86.5, TAN: 38.4, ICLN: 12.6, ITA: 152.3, XAR: 164.2,
+  XBI: 96.4, IBB: 139.2, KRE: 62.5, KBE: 57.8, XHB: 112.4, ITB: 109.6,
+  XRT: 81.2, IYT: 71.4, JETS: 24.5, GDX: 38.9, GLD: 245.2, SLV: 28.4,
+  USO: 73.5, XOP: 134.6, KWEB: 31.2, FXI: 32.1, BITO: 24.8, TLT: 92.4,
+  RSP: 182.3, HYG: 79.6, IEF: 94.1,
+  NVDA: 150.62, TSM: 198.4, TSLA: 436.2, PLTR: 74.25, ORCL: 188.4, AAPL: 246.8,
   MSFT: 448.3, AVGO: 224.5, AMD: 134.8,
   XLK: 238.2, XLF: 49.6, XLV: 143.1, XLY: 228.4, XLC: 99.6,
   XLI: 138.5, XLP: 81.4, XLE: 88.2, XLU: 77.3, XLRE: 42.1, XLB: 89.0,
 };
+
+/* ---------------- THEMATIC CONCEPT & TICKER CATALOG ---------------- */
+const CONCEPT_CATALOG = [
+  // Semiconductors
+  { symbol: 'SOXX', concept: '半導體概念 (廣泛權重)', name: 'iShares Semiconductor ETF', bench: 'SPY', tags: '半導體 晶片 費半 semi chip ic soxx' },
+  { symbol: 'SMH', concept: '半導體龍頭概念 (市值型)', name: 'VanEck Semiconductor ETF', bench: 'SPY', tags: '半導體 台積電 輝達 龍頭 smh semi nvda tsm' },
+  { symbol: 'XSD', concept: '中小型等權重半導體概念', name: 'SPDR S&P Semiconductor Equal Weight ETF', bench: 'SMH', tags: '半導體 等權重 中小型IC xsd equal semi' },
+  // AI, Software, Cyber, Cloud
+  { symbol: 'IGV', concept: '北美軟體與 SaaS 概念', name: 'iShares Expanded Tech-Software Sector ETF', bench: 'SPY', tags: '軟體 雲端 saas software cloud igv' },
+  { symbol: 'BOTZ', concept: 'AI 人工智慧與機器人概念', name: 'Global X Robotics & Artificial Intelligence ETF', bench: 'SPY', tags: 'ai 人工智慧 機器人 自動化 robotics botz' },
+  { symbol: 'AIQ', concept: 'AI 大數據與大型科技概念', name: 'Global X Artificial Intelligence & Technology ETF', bench: 'SPY', tags: 'ai 生成式ai 大數據 科技 aiq' },
+  { symbol: 'CIBR', concept: '網路資安概念', name: 'First Trust NASDAQ Cybersecurity ETF', bench: 'SPY', tags: '資安 網路安全 防駭 cybersecurity cibr hack' },
+  { symbol: 'WCLD', concept: '雲端運算概念', name: 'WisdomTree Cloud Computing Fund', bench: 'SPY', tags: '雲端 伺服器 saas cloud wcld' },
+  { symbol: 'ARKK', concept: '破壞式創新成長概念', name: 'ARK Innovation ETF', bench: 'QQQ', tags: '創新 成長 投機 木頭姐 arkk cathie' },
+  // Power, Nuclear, Defense, Industrials
+  { symbol: 'URA', concept: '核能與鈾礦電力概念', name: 'Global X Uranium ETF', bench: 'SPY', tags: '核能 核電 鈾礦 AI電力 資料中心電力 uranium nuclear ura' },
+  { symbol: 'XLU', concept: '公用事業與電力概念', name: 'Utilities Select Sector SPDR Fund', bench: 'SPY', tags: '電力 公用事業 水電 防禦 utilities power xlu' },
+  { symbol: 'TAN', concept: '太陽能綠電概念', name: 'Invesco Solar ETF', bench: 'SPY', tags: '太陽能 綠能 新能源 清潔能源 solar clean tan' },
+  { symbol: 'ITA', concept: '軍工與航太國防概念', name: 'iShares U.S. Aerospace & Defense ETF', bench: 'SPY', tags: '軍工 國防 航太 武器 飛機 defense aerospace ita' },
+  { symbol: 'XLI', concept: '美國工業與基建概念', name: 'Industrial Select Sector SPDR Fund', bench: 'SPY', tags: '工業 製造 基建 機械 industrials infrastructure xli' },
+  { symbol: 'IYT', concept: '運輸物流與航運概念', name: 'iShares U.S. Transportation ETF', bench: 'SPY', tags: '運輸 物流 鐵路 航空 貨運 transport iyt' },
+  // Financials, Banks, Housing, Small Cap
+  { symbol: 'XLF', concept: '大型金融與華爾街投行概念', name: 'Financial Select Sector SPDR Fund', bench: 'SPY', tags: '金融 銀行 投行 保險 financials bank xlf' },
+  { symbol: 'KRE', concept: '美國區域銀行概念', name: 'SPDR S&P Regional Banking ETF', bench: 'SPY', tags: '區域銀行 中小銀行 降息受惠 regional bank kre' },
+  { symbol: 'XHB', concept: '美國房屋建築與房市概念', name: 'SPDR S&P Homebuilders ETF', bench: 'SPY', tags: '房地產 建商 房屋 營建 房貸 homebuilders housing xhb' },
+  { symbol: 'XLRE', concept: '不動產 REITs 收息概念', name: 'Real Estate Select Sector SPDR Fund', bench: 'SPY', tags: '房產 reits 不動產 收租 資料中心房產 xlre' },
+  { symbol: 'IWM', concept: '羅素 2000 小型股概念', name: 'iShares Russell 2000 ETF', bench: 'SPY', tags: '小型股 羅素 內需 中小企業 small cap russell iwm' },
+  { symbol: 'RSP', concept: '標普 500 等權重市場寬度概念', name: 'Invesco S&P 500 Equal Weight ETF', bench: 'SPY', tags: '等權重 市場寬度 百花齊放 equal weight breadth rsp' },
+  // Healthcare, Biotech, Consumer
+  { symbol: 'XBI', concept: '中小型生技新藥概念', name: 'SPDR S&P Biotech ETF', bench: 'SPY', tags: '生技 新藥 醫療 臨床 biotech pharma xbi' },
+  { symbol: 'XLV', concept: '大型醫療保健與製藥概念', name: 'Health Care Select Sector SPDR Fund', bench: 'SPY', tags: '醫療 保健 藥廠 減肥藥 healthcare pharma xlv' },
+  { symbol: 'XLY', concept: '非必需消費與景氣循環概念', name: 'Consumer Discretionary Select Sector SPDR', bench: 'XLP', tags: '消費 選擇性消費 電動車 電商 景氣 discretionary xly' },
+  { symbol: 'XLP', concept: '必需消費與防禦避險概念', name: 'Consumer Staples Select Sector SPDR', bench: 'SPY', tags: '必需消費 食品 超市 避險 防禦 staples defensive xlp' },
+  { symbol: 'XRT', concept: '美國零售百貨概念', name: 'SPDR S&P Retail ETF', bench: 'SPY', tags: '零售 百貨 電商 消費力 retail shopping xrt' },
+  // Commodities, Gold, Energy, Crypto, China, Bonds
+  { symbol: 'GDX', concept: '黃金礦業股概念', name: 'VanEck Gold Miners ETF', bench: 'GLD', tags: '金礦 黃金礦業 貴金屬 gold miners gdx' },
+  { symbol: 'GLD', concept: '實體黃金避險概念', name: 'SPDR Gold Shares', bench: 'SPY', tags: '黃金 避險 抗通膨 貴金屬 gold gld' },
+  { symbol: 'SLV', concept: '白銀與工業貴金屬概念', name: 'iShares Silver Trust', bench: 'GLD', tags: '白銀 貴金屬 silver slv' },
+  { symbol: 'XLE', concept: '傳統石油與能源巨頭概念', name: 'Energy Select Sector SPDR Fund', bench: 'SPY', tags: '石油 能源 天然氣 油價 energy oil gas xle' },
+  { symbol: 'XOP', concept: '油氣探勘與頁岩油概念', name: 'SPDR S&P Oil & Gas Exploration & Production', bench: 'SPY', tags: '油氣 頁岩油 探勘 原油 oil exploration xop' },
+  { symbol: 'XLB', concept: '原物料與化工金屬概念', name: 'Materials Select Sector SPDR Fund', bench: 'SPY', tags: '原物料 銅 礦業 化工 materials copper xlb' },
+  { symbol: 'BITO', concept: '比特幣與加密貨幣概念', name: 'ProShares Bitcoin ETF', bench: 'QQQ', tags: '比特幣 加密貨幣 虛擬貨幣 crypto bitcoin bito' },
+  { symbol: 'KWEB', concept: '中國網路科技中概股概念', name: 'KraneShares CSI China Internet ETF', bench: 'SPY', tags: '中國 中概股 港股 互聯網 china internet kweb' },
+  { symbol: 'TLT', concept: '20年期以上長天期美債概念', name: 'iShares 20+ Year Treasury Bond ETF', bench: 'SPY', tags: '美債 長債 公債 降息 避險 treasury bond tlt' },
+  { symbol: 'HYG', concept: '高收益公司債 (風險偏好) 概念', name: 'iShares iBoxx $ High Yield Corporate Bond ETF', bench: 'IEF', tags: '高收益債 垃圾債 信用風險 風險偏好 high yield credit hyg' },
+  // Broad Market Benchmarks & Flagship Leaders
+  { symbol: 'SPY', concept: '標普 500 大盤基準', name: 'SPDR S&P 500 ETF Trust', bench: 'RSP', tags: '大盤 標普 美股大盤 sp500 spy benchmark' },
+  { symbol: 'QQQ', concept: '納斯達克 100 科技大盤', name: 'Invesco QQQ Trust (Nasdaq-100)', bench: 'SPY', tags: '納指 那斯達克 科技大盤 nasdaq qqq' },
+  { symbol: 'XLK', concept: '科技巨頭板塊概念', name: 'Technology Select Sector SPDR Fund', bench: 'SPY', tags: '科技 資訊科技 蘋果 微軟 tech xlk' },
+  { symbol: 'XLC', concept: '通訊服務與社群媒體概念', name: 'Communication Services Select Sector SPDR', bench: 'SPY', tags: '通訊 社群 廣告 串流 google meta xlc' },
+  { symbol: 'NVDA', concept: 'AI 算力晶片龍頭', name: 'Nvidia Corp.', bench: 'SOXX', tags: '輝達 英偉達 ai晶片 gpu 半導體 nvidia nvda' },
+  { symbol: 'TSM', concept: '先進晶圓代工龍頭', name: 'Taiwan Semiconductor Mfg (ADR)', bench: 'SOXX', tags: '台積電 晶圓代工 半導體 tsmc tsm' },
+  { symbol: 'AVGO', concept: 'AI 網通與 ASIC 客製晶片', name: 'Broadcom Inc.', bench: 'SOXX', tags: '博通 asic 網通晶片 半導體 broadcom avgo' },
+  { symbol: 'AMD', concept: 'AI 與伺服器處理器晶片', name: 'Advanced Micro Devices', bench: 'SOXX', tags: '超微 cpu gpu 半導體 amd' },
+  { symbol: 'PLTR', concept: 'AI 國防與企業決策軟體', name: 'Palantir Technologies', bench: 'IGV', tags: 'ai軟體 國防大數據 palantir pltr' },
+  { symbol: 'TSLA', concept: '電動車・自駕 Robotaxi 與機器人', name: 'Tesla Inc.', bench: 'SPY', tags: '特斯拉 電動車 自駕 機器人 ev robotaxi tesla tsla' },
+];
+
+async function searchConceptsAndTickers(query = '') {
+  const q = (query || '').trim();
+  if (!q) {
+    return { query: '', items: CONCEPT_CATALOG.slice(0, 18) };
+  }
+  const ql = q.toLowerCase();
+  const localMatches = CONCEPT_CATALOG.filter((it) =>
+    it.symbol.toLowerCase().includes(ql) ||
+    it.concept.toLowerCase().includes(ql) ||
+    it.name.toLowerCase().includes(ql) ||
+    it.tags.toLowerCase().includes(ql)
+  ).slice(0, 12);
+
+  // Also query Yahoo Finance live autocomplete for arbitrary global equities/ETFs if ASCII query
+  const seen = new Set(localMatches.map((x) => x.symbol));
+  const remoteMatches = [];
+  if (/^[a-zA-Z0-9.\-^]{1,12}$/.test(q)) {
+    const cacheKey = `search:${ql}`;
+    const cached = cacheGet(cacheKey, 600_000);
+    if (cached) {
+      cached.forEach((m) => { if (!seen.has(m.symbol)) { seen.add(m.symbol); remoteMatches.push(m); } });
+    } else {
+      try {
+        const url = `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=8&newsCount=0`;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3000);
+        const resp = await fetch(url, {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+        });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const j = await resp.json();
+          const fetched = (j.quotes || [])
+            .filter((x) => x.symbol && ['EQUITY', 'ETF', 'INDEX'].includes(x.quoteType))
+            .map((x) => ({
+              symbol: x.symbol,
+              concept: x.quoteType === 'ETF' ? '美股主題 / 產業 ETF' : (x.industry || x.sector || '美股個股'),
+              name: x.shortname || x.longname || x.symbol,
+              bench: 'SPY',
+            }));
+          cacheSet(cacheKey, fetched);
+          fetched.forEach((m) => { if (!seen.has(m.symbol)) { seen.add(m.symbol); remoteMatches.push(m); } });
+        }
+      } catch (_) { /* ignore remote search timeout */ }
+    }
+  }
+
+  return {
+    query: q,
+    items: [...localMatches, ...remoteMatches].slice(0, 15),
+  };
+}
 
 function syntheticHistory(sym, days = 1500) {
   const seed = hashSeed(sym.toUpperCase());
@@ -316,22 +432,28 @@ const SP500_CONSTITUENTS = [
 
 /* ---------------- API HANDLERS ---------------- */
 
-// PAGE 4A: RELATIVE STRENGTH RATIO + 60/200 MA + MACD (8/17/9)
-async function getRatioTechnicals(numerator = 'XSD', denominator = 'SMH', period = '1Y') {
-  const num = (numerator || 'XSD').trim().toUpperCase();
-  const den = (denominator || 'SMH').trim().toUpperCase();
+// PAGE 4A: RELATIVE STRENGTH RATIO + 60/200 MA + MACD (8/17/9) + RATIO S/R BANDS
+async function getRatioTechnicals(numerator = 'SOXX', denominator = 'SPY', period = '1Y') {
+  const num = (numerator || 'SOXX').trim().toUpperCase();
+  const den = (denominator || 'SPY').trim().toUpperCase();
   const fetchRange = ['5Y', '10Y'].includes(period.toUpperCase()) ? '10y' : '5y';
 
   const [hNum, hDen] = await Promise.all([fetchHistory(num, fetchRange), fetchHistory(den, fetchRange)]);
-  const denMap = new Map(hDen.rows.map((r) => [r.date, r.close]));
+  const denMap = new Map(hDen.rows.map((r) => [r.date, r]));
 
   const datesAll = [];
   const ratioAll = [];
+  const ratioRowsAll = [];
   for (const r of hNum.rows) {
-    const dc = denMap.get(r.date);
-    if (dc && dc > 0) {
+    const dr = denMap.get(r.date);
+    if (dr && dr.close > 0) {
+      const rc = r.close / dr.close;
+      const ro = dr.open > 0 ? r.open / dr.open : rc;
+      const rh = Math.max(ro, rc, dr.low > 0 ? (r.high / dr.close) : rc);
+      const rl = Math.min(ro, rc, dr.high > 0 ? (r.low / dr.close) : rc);
       datesAll.push(r.date);
-      ratioAll.push(r.close / dc);
+      ratioAll.push(rc);
+      ratioRowsAll.push({ date: r.date, open: ro, high: rh, low: rl, close: rc, volume: r.volume || 1 });
     }
   }
 
@@ -343,9 +465,34 @@ async function getRatioTechnicals(numerator = 'XSD', denominator = 'SMH', period
   const sigAll = ema(macdAll, 9);
   const histAll = macdAll.map((m, i) => (m != null && sigAll[i] != null ? m - sigAll[i] : null));
 
+  // Compute S/R confluence bands directly on the Relative Strength Ratio (scaled x100 for precision, then unscaled)
+  const scaledRows = ratioRowsAll.map((r) => ({
+    date: r.date,
+    open: r.open * 100,
+    high: r.high * 100,
+    low: r.low * 100,
+    close: r.close * 100,
+    volume: r.volume,
+  }));
+  const rawBands = computeSrBands(scaledRows).map((b) => ({
+    ...b,
+    low: round(b.low / 100, 4),
+    high: round(b.high / 100, 4),
+    mid: round(b.mid / 100, 4),
+  }));
+
+  const numInfo = CONCEPT_CATALOG.find((c) => c.symbol === num);
+  const denInfo = CONCEPT_CATALOG.find((c) => c.symbol === den);
+
   const combined = datesAll.map((d, i) => ({
     date: d,
     ratio: round(ratioAll[i], 5),
+    ohlc: [
+      round(ratioRowsAll[i].open, 4),
+      round(ratioRowsAll[i].close, 4),
+      round(ratioRowsAll[i].low, 4),
+      round(ratioRowsAll[i].high, 4),
+    ],
     ma60: round(ma60All[i], 5),
     ma200: round(ma200All[i], 5),
     macd: round(macdAll[i], 5),
@@ -357,17 +504,21 @@ async function getRatioTechnicals(numerator = 'XSD', denominator = 'SMH', period
   return {
     numerator: num,
     denominator: den,
+    num_concept: numInfo ? numInfo.concept : num,
+    den_concept: denInfo ? denInfo.concept : den,
     pair: `${num}/${den}`,
     period: period.toUpperCase(),
     as_of: view.length ? view[view.length - 1].date : fmtDate(new Date()),
     source: hNum.source === 'LIVE' && hDen.source === 'LIVE' ? 'LIVE' : 'SNAPSHOT',
     dates: view.map((r) => r.date),
     ratio: view.map((r) => r.ratio),
+    ohlc: view.map((r) => r.ohlc),
     ma60: view.map((r) => r.ma60),
     ma200: view.map((r) => r.ma200),
     macd: view.map((r) => r.macd),
     signal: view.map((r) => r.signal),
     hist: view.map((r) => r.hist),
+    sr_bands: rawBands,
   };
 }
 
@@ -1383,6 +1534,9 @@ const server = http.createServer(async (req, res) => {
       return sendFile(res, path.join(STATIC_DIR, rel));
     }
 
+    if (p === '/api/search') {
+      return sendJson(res, 200, await searchConceptsAndTickers(u.searchParams.get('q') || ''));
+    }
     if (p === '/api/markets') return sendJson(res, 200, await getMarketsOverview());
     if (p === '/api/heatmap') return sendJson(res, 200, getHeatmapData());
     if (p === '/api/rotation') {
@@ -1444,6 +1598,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  CONCEPT_CATALOG,
+  searchConceptsAndTickers,
   fetchHistory,
   getMarketsOverview,
   getHeatmapData,

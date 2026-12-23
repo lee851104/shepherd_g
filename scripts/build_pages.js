@@ -36,6 +36,7 @@ async function main() {
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '');
 
   console.log('[build_pages] Generating core dashboard snapshots...');
+  writeJson(path.join(DATA_DIR, 'concepts.json'), { items: engine.CONCEPT_CATALOG });
   const [markets, rotL1, rotL2] = await Promise.all([
     engine.getMarketsOverview(),
     engine.getSectorRotation('L1', 'Cap-wtd', '3M'),
